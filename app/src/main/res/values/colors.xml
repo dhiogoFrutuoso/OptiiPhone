@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_bg">#0E3B26</color>
+
+    <!-- Paleta Botanical Pine (Claro) -->
+    <color name="bg_canvas">#F2F5F2</color>
+    <color name="bg_surface">#FFFFFF</color>
+    <color name="bg_surface_tinted">#E6F0E9</color>
+    <color name="bg_hero">#0E3B26</color>
+    <color name="bg_hero_elevated">#164D33</color>
+    <color name="bg_nav_bar">#FFFFFF</color>
+
+    <color name="brand_primary">#156942</color>
+    <color name="brand_primary_dark">#0E4B2F</color>
+    <color name="brand_accent">#42C87E</color>
+    <color name="brand_on_primary">#FFFFFF</color>
+    <color name="brand_pill_bg">#DCEEE3</color>
+
+    <color name="border_hairline">#D9E3DC</color>
+    <color name="border_hero">#246144</color>
+
+    <color name="text_primary">#101E16</color>
+    <color name="text_secondary">#4C6155</color>
+    <color name="text_muted">#74887D</color>
+    <color name="text_on_hero">#F2F7F3</color>
+    <color name="text_on_hero_muted">#A6C7B5</color>
+
+    <color name="status_ok">#156942</color>
+    <color name="status_ok_bg">#DEF2E6</color>
+    <color name="status_amber">#9A5B0B</color>
+    <color name="status_amber_bg">#FCEFD9</color>
+    <color name="status_danger">#B4332A</color>
+    <color name="status_danger_bg">#FBE8E6</color>
+</resources>

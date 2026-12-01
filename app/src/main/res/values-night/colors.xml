@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_bg">#0E3B26</color>
+
+    <!-- Paleta Obsidian Pine (Escuro AMOLED Samsung) -->
+    <color name="bg_canvas">#090F0C</color>
+    <color name="bg_surface">#111B16</color>
+    <color name="bg_surface_tinted">#17261E</color>
+    <color name="bg_hero">#0E3523</color>
+    <color name="bg_hero_elevated">#164831</color>
+    <color name="bg_nav_bar">#0E1612</color>
+
+    <color name="brand_primary">#3AC279</color>
+    <color name="brand_primary_dark">#279A5C</color>
+    <color name="brand_accent">#5CE098</color>
+    <color name="brand_on_primary">#072416</color>
+    <color name="brand_pill_bg">#183626</color>
+
+    <color name="border_hairline">#1F3027</color>
+    <color name="border_hero">#225A3F</color>
+
+    <color name="text_primary">#EDF4EF</color>
+    <color name="text_secondary">#9BB2A5</color>
+    <color name="text_muted">#6D8578</color>
+    <color name="text_on_hero">#F2F7F3</color>
+    <color name="text_on_hero_muted">#9EC4B0</color>
+
+    <color name="status_ok">#4AD189</color>
+    <color name="status_ok_bg">#143222</color>
+    <color name="status_amber">#F0B44C</color>
+    <color name="status_amber_bg">#2D2210</color>
+    <color name="status_danger">#F07368</color>
+    <color name="status_danger_bg">#311715</color>
+</resources>

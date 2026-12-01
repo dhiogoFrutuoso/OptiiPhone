@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_overview"
+        android:icon="@drawable/ic_gauge"
+        android:title="@string/tab_overview" />
+    <item
+        android:id="@+id/nav_dev"
+        android:icon="@drawable/ic_dev_switch"
+        android:title="@string/tab_dev" />
+    <item
+        android:id="@+id/nav_clean"
+        android:icon="@drawable/ic_clean"
+        android:title="@string/tab_clean" />
+    <item
+        android:id="@+id/nav_report"
+        android:icon="@drawable/ic_report"
+        android:title="@string/tab_report" />
+</menu>

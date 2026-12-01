@@ -1,0 +1,5 @@
+# Copie para signing.properties (arquivo ignorado pelo Git) para assinar builds de release.
+storeFile=optiiphone-personal.jks
+storePassword=TROQUE_ESTA_SENHA
+keyAlias=optiiphone
+keyPassword=TROQUE_ESTA_SENHA

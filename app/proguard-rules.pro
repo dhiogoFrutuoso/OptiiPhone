@@ -1,0 +1,4 @@
+-keep class com.optiiphone.app.service.OptiiAccessibilityService { *; }
+-keep class com.optiiphone.app.service.OptiiTileService { *; }
+-keep class com.optiiphone.app.core.OptiiReportModel { *; }
+-dontwarn android.os.SystemProperties
