@@ -103,7 +103,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Configurar ativação autônoma (ADB / Assistente)"
+                    android:text="Como ativar 1-clique (no celular ou PC)"
                     android:textColor="@color/text_on_hero"
                     app:strokeColor="@color/border_hero" />
             </LinearLayout>

@@ -10,7 +10,7 @@ Alterne entre desempenho ajustado na One UI e Modo Banco seguro sem perder tempo
 
 **Android 8+ · Focado em Samsung One UI · Java 17 · Sem anúncios · Sem telemetria**
 
-[**Baixar o APK**](https://github.com/dhiogoFrutuoso/OptiiPhone/releases/latest) · [Releases](https://github.com/dhiogoFrutuoso/OptiiPhone/releases) · [Reportar um problema](https://github.com/dhiogoFrutuoso/OptiiPhone/issues)
+[**Baixar o APK**](https://github.com/dhiogoFrutuoso/OptiiPhone/releases/latest) · [Tutorial no Celular](docs/TUTORIAL-CELULAR.md) · [Releases](https://github.com/dhiogoFrutuoso/OptiiPhone/releases) · [Reportar um problema](https://github.com/dhiogoFrutuoso/OptiiPhone/issues)
 
 </div>
 
@@ -24,32 +24,36 @@ O **OptiiPhone** resolve esse dilema com uma **chave 1-clique** (no app, na noti
 | --- | --- |
 | **Chave 1-Clique Dev ↔ Banco** | Liga o Modo Desenvolvedor aplicando escalas de animação One UI, congelador de apps em cache, limitação de varredura Wi-Fi, resposta aprimorada de CPU Samsung e DNS Privado; em 1 clique desliga Opções do Desenvolvedor e Depuração USB/Wi-Fi para liberar apps bancários. |
 | **Painel Rápido Samsung (Tile)** | Adicione o bloco **Optii Dev** na barra de atalhos rápidos do Samsung para alternar Modo Banco ↔ Dev Turbo de qualquer tela. |
-| **Limpeza Segura com Escudo** | Varre caches internos, temporários (`.tmp`, `.log`, `.bak`, `.dmp`), miniaturas obsoletas e pastas vazias. **Preserva 100% dos arquivos `.apk`, Fotos (`DCIM`), Downloads, Documentos, WhatsApp e sessões de navegador.** |
+| **Limpeza Segura com Escudo** | Varre caches internos e temporários preservando **100% dos arquivos `.apk`, Fotos (`DCIM`), Downloads, Documentos, WhatsApp e sessões de navegador**, com atalho direto para a Assistência do Aparelho Samsung. |
 | **RAM e Apps Redundantes** | Libera processos ociosos em segundo plano, lista os apps com maior consumo de cache (via `StorageStatsManager`) e identifica pré-instalados/redundantes comuns em aparelhos Samsung. |
 | **Diagnóstico e Relatório** | Leitura ao vivo de modelo, versão One UI, Android, patch de segurança, núcleos/clock da CPU, RAM, armazenamento, bateria, temperatura, estado térmico e exportação do relatório técnico completo em texto/Markdown. |
 | **Backup e Restauração** | Salva automaticamente os valores originais do Samsung antes da primeira modificação e permite restaurar tudo ao padrão com 1 toque. |
 
 ## Instalação
 
-1. Abra a [release mais recente](https://github.com/dhiogoFrutuoso/OptiiPhone/releases/latest) e baixe **OptiiPhone-1.0.0.apk**.
+1. Abra a [release mais recente](https://github.com/dhiogoFrutuoso/OptiiPhone/releases/latest) e baixe **OptiiPhone-1.0.1.apk**.
 2. Instale em um aparelho **Samsung com Android 8.0 ou superior**, autorizando a origem quando solicitado.
 3. Confira a integridade opcionalmente com o arquivo **SHA256SUMS.txt** da release.
 
-## Como habilitar a chave instantânea 1-clique
+## Como habilitar a chave 1-clique (direto no celular ou pelo PC)
 
-O Android restringe a escrita direta em `Settings.Global` por segurança. O OptiiPhone oferece dois caminhos legítimos:
+Siga o guia completo em [docs/TUTORIAL-CELULAR.md](docs/TUTORIAL-CELULAR.md). Em resumo:
 
-1. **Instantâneo e silencioso (Recomendado):** conceda `WRITE_SECURE_SETTINGS` uma única vez via cabo USB ou Depuração Wi-Fi:
-   ```bash
-   adb shell pm grant com.optiiphone.app android.permission.WRITE_SECURE_SETTINGS
-   ```
-   A permissão **permanece concedida** mesmo após reiniciar o celular ou desligar as Opções do Desenvolvedor — permitindo ligar e desligar o Modo Dev com 1 clique sempre que quiser.
-2. **Sem computador (Assistente Samsung):** ative o serviço opcional de Acessibilidade **OptiiPhone · Assistente Samsung** para automatizar os 7 toques em *Número de compilação*, desligar o interruptor do Modo Desenvolvedor e limpar cache de apps na One UI.
+- **Direto no celular Samsung (sem PC, usando Shizuku + aShell via Depuração por Wi-Fi):**
+  ```bash
+  pm grant com.optiiphone.app android.permission.WRITE_SECURE_SETTINGS
+  ```
+- **Pelo computador (cabo USB com ADB):**
+  ```bash
+  adb shell pm grant com.optiiphone.app android.permission.WRITE_SECURE_SETTINGS
+  ```
 
-## Privacidade e limites técnicos
+A permissão **permanece concedida** mesmo após reiniciar o celular ou desligar as Opções do Desenvolvedor — permitindo ligar e desligar o Modo Dev com 1 clique sempre que quiser.
+
+## Privacidade e permissões enxutas
 
 - O aplicativo funciona 100% localmente, sem anúncios, sem conta e sem envio de dados externos.
-- A alteração direta de chaves do sistema depende do suporte da versão One UI e da permissão `WRITE_SECURE_SETTINGS` (ou do Assistente Samsung).
+- **Zero permissões intrusivas:** o OptiiPhone não usa serviço de acessibilidade (`BIND_ACCESSIBILITY_SERVICE`), `MANAGE_EXTERNAL_STORAGE` nem `QUERY_ALL_PACKAGES`, mantendo compatibilidade limpa com o Google Play Protect.
 - O OptiiPhone nunca contorna bloqueios de segurança de bancos: quando você ativa o **Modo Banco**, ele realmente desliga as Opções do Desenvolvedor e a Depuração USB/Wi-Fi no sistema.
 
 ## Desenvolvimento e compilação

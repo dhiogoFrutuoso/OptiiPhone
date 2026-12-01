@@ -352,7 +352,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:fontFamily="sans-serif-medium"
-                        android:text="Permissões autônomas: 0/6"
+                        android:text="Permissões autônomas: 0/3"
                         android:textColor="@color/brand_primary"
                         android:textSize="12.5sp" />
 

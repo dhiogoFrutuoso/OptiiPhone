@@ -164,6 +164,11 @@ public final class SamsungDevController {
     }
 
     @NonNull
+    public static String getShortPmGrantCommand(@NonNull Context context) {
+        return "pm grant " + context.getPackageName() + " android.permission.WRITE_SECURE_SETTINGS";
+    }
+
+    @NonNull
     public static DevConfig loadConfig(@NonNull Context context) {
         SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         return new DevConfig(

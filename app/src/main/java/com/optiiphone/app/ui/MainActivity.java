@@ -38,7 +38,6 @@ import com.optiiphone.app.core.PermissionAuditor;
 import com.optiiphone.app.core.SafeStorageCleaner;
 import com.optiiphone.app.core.SamsungDevController;
 import com.optiiphone.app.core.SamsungDeviceInspector;
-import com.optiiphone.app.service.OptiiAccessibilityService;
 import com.optiiphone.app.service.OptiiNotificationHelper;
 import com.optiiphone.app.service.OptiiTileService;
 
@@ -378,10 +377,8 @@ public class MainActivity extends AppCompatActivity {
 
         if (dev.hasSecurePermission) {
             tvDevAuthBanner.setText("Chave autônoma WRITE_SECURE_SETTINGS ativa. Alternância instantânea em 1 clique liberada (inclusive pelo Painel Rápido Samsung).");
-        } else if (perms.accessibilityServiceActive) {
-            tvDevAuthBanner.setText("Assistente Samsung ativo (sem PC). Para alternância instantânea silenciosa, você também pode conceder WRITE_SECURE_SETTINGS via ADB.");
         } else {
-            tvDevAuthBanner.setText("Conceda WRITE_SECURE_SETTINGS (1 comando ADB) ou ative o Assistente Samsung para ligar/desligar o Modo Dev com 1 clique.");
+            tvDevAuthBanner.setText("Conceda WRITE_SECURE_SETTINGS 1 única vez (direto no celular via Shizuku/aShell ou pelo PC) para ligar/desligar o Modo Dev em 1 clique.");
         }
 
         tvCurrentAnimScale.setText("Atual no sistema: " + SamsungDevController.formatScale(dev.windowAnimScale));
@@ -417,11 +414,7 @@ public class MainActivity extends AppCompatActivity {
             refreshAllState();
             requestTileSync();
         } else if (res.needsPermission) {
-            if (PermissionAuditor.isAccessibilityServiceEnabled(this)) {
-                launchSamsungDevUnlockAssistant();
-            } else {
-                showAutonomousSetupSheet();
-            }
+            showAutonomousSetupSheet();
         } else {
             toast(res.summary);
         }
@@ -435,17 +428,7 @@ public class MainActivity extends AppCompatActivity {
             refreshAllState();
             requestTileSync();
         } else if (res.needsPermission) {
-            if (PermissionAuditor.isAccessibilityServiceEnabled(this)) {
-                OptiiAccessibilityService.armTask(OptiiAccessibilityService.Task.TOGGLE_DEV_SWITCH_OFF, 12000L);
-                try {
-                    startActivity(PermissionAuditor.buildDeveloperOptionsIntent());
-                    toast("Assistente Samsung desligando Opções do desenvolvedor...");
-                } catch (Throwable t) {
-                    showAutonomousSetupSheet();
-                }
-            } else {
-                showAutonomousSetupSheet();
-            }
+            showAutonomousSetupSheet();
         } else {
             toast(res.summary);
         }
@@ -505,12 +488,7 @@ public class MainActivity extends AppCompatActivity {
             }
             return;
         }
-        if (PermissionAuditor.isAccessibilityServiceEnabled(this)) {
-            OptiiAccessibilityService.armTask(OptiiAccessibilityService.Task.ENABLE_DEV_VIA_BUILD_NUMBER, 15000L);
-            toast("Abrindo Sobre o telefone para ativar o Modo Desenvolvedor automaticamente...");
-        } else {
-            toast("Em Sobre o telefone -> Informações do software, toque 7x em Número de compilação.");
-        }
+        toast("Em Sobre o telefone -> Informações do software, toque 7x em Número de compilação.");
         try {
             startActivity(PermissionAuditor.buildAboutPhoneIntent());
         } catch (Throwable t) {
@@ -571,8 +549,8 @@ public class MainActivity extends AppCompatActivity {
                 tvCleanScanTotal.setText(SamsungDeviceInspector.formatBytes(report.getTotalReclaimableBytes())
                         + " recuperáveis");
                 String accessNote = report.hadFullStorageAccess
-                        ? "Acesso completo ativo."
-                        : "Apenas cache interno (ative Acesso a Todos os Arquivos na aba Relatório para varredura completa).";
+                        ? "Varredura completa ativa."
+                        : "Cache interno verificado (use 'Assistência Samsung' abaixo para limpeza do sistema One UI).";
                 tvCleanScanBreakdown.setText(String.format(Locale.getDefault(),
                         "Cache interno: %s · Temporários: %s · Miniaturas: %s · Pastas vazias: %d\n"
                                 + "Escudo: %d arquivos .apk detectados e 100%% preservados. %s",
@@ -682,10 +660,6 @@ public class MainActivity extends AppCompatActivity {
                     }
 
                     btnClean.setOnClickListener(v -> {
-                        if (PermissionAuditor.isAccessibilityServiceEnabled(this)) {
-                            OptiiAccessibilityService.armTask(OptiiAccessibilityService.Task.CLEAR_APP_CACHE, 10000L);
-                            toast("Assistente Samsung limpando cache de " + app.label + "...");
-                        }
                         try {
                             startActivity(PermissionAuditor.buildAppDetailsIntent(this, app.packageName));
                         } catch (Throwable t) {
@@ -707,28 +681,10 @@ public class MainActivity extends AppCompatActivity {
                 this::showAutonomousSetupSheet
         );
         addPermissionRow(
-                "Acesso a Todos os Arquivos",
-                "Permite varrer temporários e miniaturas (preservando .apk e fotos).",
-                perms.allFilesAccess,
-                () -> safeStartActivity(PermissionAuditor.buildAllFilesSettingsIntent(this))
-        );
-        addPermissionRow(
                 "Acesso a Dados de Uso",
                 "Mede o cache real e consumo de cada aplicativo instalado.",
                 perms.usageStatsAccess,
                 () -> safeStartActivity(PermissionAuditor.buildUsageStatsIntent())
-        );
-        addPermissionRow(
-                "Assistente Samsung (Acessibilidade)",
-                "Opcional: desbloqueia/oculta Modo Dev e limpa cache sem usar PC.",
-                perms.accessibilityServiceActive,
-                () -> safeStartActivity(PermissionAuditor.buildAccessibilitySettingsIntent())
-        );
-        addPermissionRow(
-                "Escrita em Configurações do Sistema",
-                "Autoriza ajustes de sistema compatíveis na One UI.",
-                perms.writeSystemSettings,
-                () -> safeStartActivity(PermissionAuditor.buildWriteSettingsIntent(this))
         );
         addPermissionRow(
                 "Notificações (Lembrete Modo Banco)",
@@ -829,17 +785,20 @@ public class MainActivity extends AppCompatActivity {
     private void showAutonomousSetupSheet() {
         BottomSheetDialog dialog = new BottomSheetDialog(this);
         View sheet = LayoutInflater.from(this).inflate(R.layout.dialog_autonomous_setup, null);
+        TextView tvShort = sheet.findViewById(R.id.tvDialogShortCmd);
         TextView tvCmd = sheet.findViewById(R.id.tvDialogAdbCmd);
+        String shortCmd = SamsungDevController.getShortPmGrantCommand(this);
         String adbCmd = SamsungDevController.getAdbGrantCommand(this);
+        tvShort.setText(shortCmd);
         tvCmd.setText(adbCmd);
 
+        sheet.findViewById(R.id.btnDialogCopyShort).setOnClickListener(v -> {
+            copyToClipboard("Comando Celular OptiiPhone", shortCmd);
+            toast("Comando curto copiado (cole no aShell / LADB)!");
+        });
         sheet.findViewById(R.id.btnDialogCopyAdb).setOnClickListener(v -> {
             copyToClipboard("Comando ADB OptiiPhone", adbCmd);
             toast("Comando ADB copiado!");
-        });
-        sheet.findViewById(R.id.btnDialogOpenAccessibility).setOnClickListener(v -> {
-            dialog.dismiss();
-            safeStartActivity(PermissionAuditor.buildAccessibilitySettingsIntent());
         });
         sheet.findViewById(R.id.btnDialogOpenAbout).setOnClickListener(v -> {
             dialog.dismiss();

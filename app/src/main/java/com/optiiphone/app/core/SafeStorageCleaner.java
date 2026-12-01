@@ -112,10 +112,7 @@ public final class SafeStorageCleaner {
     }
 
     public static boolean hasFullStorageAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return Environment.isExternalStorageManager();
-        }
-        return true;
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.R;
     }
 
     public static boolean isProtectedFileName(@NonNull String fileName) {

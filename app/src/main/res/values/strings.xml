@@ -2,8 +2,6 @@
 <resources>
     <string name="app_name">OptiiPhone</string>
     <string name="tile_label">Optii Dev</string>
-    <string name="accessibility_service_label">OptiiPhone · Assistente Samsung</string>
-    <string name="accessibility_service_desc">Automatiza o desbloqueio/desligamento do Modo Desenvolvedor e a limpeza de cache de apps na One UI quando acionado pelo usuário. Nenhum dado pessoal é coletado.</string>
 
     <string name="tab_overview">Painel</string>
     <string name="tab_dev">Dev Samsung</string>

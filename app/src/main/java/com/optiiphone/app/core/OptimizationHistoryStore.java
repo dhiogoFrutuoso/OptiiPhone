@@ -149,9 +149,8 @@ public final class OptimizationHistoryStore {
 
         sb.append("## 3. Permissões Autônomas (").append(perms.grantedCount()).append("/").append(perms.totalCount()).append(")\n");
         sb.append("- WRITE_SECURE_SETTINGS (1-Clique Dev): ").append(perms.writeSecureSettings ? "Concedida" : "Pendente").append("\n");
-        sb.append("- Acesso a Todos os Arquivos (Limpeza): ").append(perms.allFilesAccess ? "Concedida" : "Pendente").append("\n");
         sb.append("- Dados de Uso (Cache por app): ").append(perms.usageStatsAccess ? "Concedida" : "Pendente").append("\n");
-        sb.append("- Assistente de Acessibilidade Samsung: ").append(perms.accessibilityServiceActive ? "Ativo" : "Inativo").append("\n\n");
+        sb.append("- Notificações (Lembrete Modo Banco): ").append(perms.notificationsGranted ? "Concedida" : "Pendente").append("\n\n");
 
         sb.append("## 4. Regras de Proteção Aplicadas\n");
         sb.append("- Arquivos .apk, DCIM/Fotos, Downloads, Documentos, WhatsApp e sessões de navegador são 100% preservados.\n\n");
