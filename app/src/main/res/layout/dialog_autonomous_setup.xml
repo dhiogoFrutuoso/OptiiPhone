@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/setupSheetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/bg_surface">
 
     <LinearLayout
+        android:id="@+id/setupSheetContent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -13,7 +15,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="ATIVAR CHAVE 1-CLIQUE NO SAMSUNG"
+            android:text="@string/setup_eyebrow"
             android:textColor="@color/brand_primary"
             android:textSize="10.5sp"
             android:textStyle="bold" />
@@ -22,7 +24,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Execute 1 única vez (direto no celular ou no PC)"
+            android:text="@string/setup_title"
             android:textColor="@color/text_primary"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -32,7 +34,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:lineSpacingExtra="2dp"
-            android:text="Depois de conceder WRITE_SECURE_SETTINGS uma vez, a permissão continua funcionando mesmo se você reiniciar o celular ou desligar o Modo Desenvolvedor no Modo Banco."
+            android:text="@string/setup_intro"
             android:textColor="@color/text_secondary"
             android:textSize="12.5sp" />
 
@@ -40,7 +42,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="Jeito 1 · Direto no celular Samsung (SEM PC)"
+            android:text="@string/setup_phone_title"
             android:textColor="@color/text_primary"
             android:textSize="13.5sp"
             android:textStyle="bold" />
@@ -50,7 +52,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:lineSpacingExtra="3dp"
-            android:text="1. Ative Opções do desenvolvedor (Configurações → Sobre o telefone → Informações do software → toque 7x em Número de compilação).\n2. Instale na Play Store o app Shizuku e o app aShell (ou LADB).\n3. Conectado ao Wi-Fi, abra o Shizuku → Emparelhamento → ative Depuração por Wi-Fi → digite o código de 6 dígitos na notificação e toque em Iniciar.\n4. Abra o aShell (autorize o Shizuku), cole o comando curto abaixo e execute:"
+            android:text="@string/setup_phone_steps"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
@@ -73,13 +75,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:minHeight="44dp"
-            android:text="Copiar comando para celular (aShell / LADB)" />
+            android:text="@string/setup_copy_phone" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="Jeito 2 · Pelo computador (Cabo USB)"
+            android:text="@string/setup_pc_title"
             android:textColor="@color/text_primary"
             android:textSize="13.5sp"
             android:textStyle="bold" />
@@ -109,7 +111,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:text="Copiar ADB (PC)" />
+                android:text="@string/setup_copy_pc" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnDialogOpenAbout"
@@ -118,8 +120,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="Abrir Sobre/Dev" />
+                android:text="@string/btn_open_about_dev" />
         </LinearLayout>
 
     </LinearLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>

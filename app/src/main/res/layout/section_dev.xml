@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -30,7 +30,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="MODO DESENVOLVEDOR SAMSUNG"
+                    android:text="@string/dev_eyebrow"
                     android:textColor="@color/brand_accent"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
@@ -40,7 +40,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Modo Banco Seguro (Desligado)"
+                    android:text="@string/dev_hero_bank_title"
                     android:textColor="@color/text_on_hero"
                     android:textSize="19sp"
                     android:textStyle="bold" />
@@ -51,7 +51,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="Ative para aplicar ajustes de fluidez One UI e desative em 1 clique antes de abrir bancos ou gov.br."
+                    android:text="@string/dev_hero_bank_desc"
                     android:textColor="@color/text_on_hero_muted"
                     android:textSize="12.5sp" />
 
@@ -69,7 +69,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:minHeight="48dp"
-                        android:text="Ativar Dev Turbo"
+                        android:text="@string/btn_activate_turbo"
                         android:textColor="#072416"
                         app:backgroundTint="@color/brand_accent" />
 
@@ -81,7 +81,7 @@
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:minHeight="48dp"
-                        android:text="Modo Banco (OFF)"
+                        android:text="@string/btn_bank_off"
                         android:textColor="@color/text_on_hero"
                         app:backgroundTint="@color/bg_hero_elevated" />
                 </LinearLayout>
@@ -93,7 +93,7 @@
                     android:layout_marginTop="12dp"
                     android:background="@drawable/bg_hero_metric"
                     android:padding="12dp"
-                    android:text="Verificando permissão WRITE_SECURE_SETTINGS..."
+                    android:text="@string/dev_auth_pending"
                     android:textColor="@color/text_on_hero"
                     android:textSize="12sp" />
 
@@ -103,9 +103,144 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Como ativar 1-clique (no celular ou PC)"
+                    android:text="@string/btn_setup_autonomous"
                     android:textColor="@color/text_on_hero"
                     app:strokeColor="@color/border_hero" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Checklist de Prontidão Bancária (5 pontos) -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/OptiiCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:id="@+id/tvBankAuditHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/bank_audit_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/bank_audit_subtitle"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tvBankAuditItems"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="monospace"
+                    android:lineSpacingExtra="4dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnFixBankingAll"
+                    style="@style/OptiiTonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/btn_fix_banking" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Perfis One UI (4 Presets 1-Toque) -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/OptiiCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/profiles_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/profiles_subtitle"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnProfileBalanced"
+                        style="@style/OptiiOutlineButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:text="@string/profile_balanced"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnProfileUltra"
+                        style="@style/OptiiOutlineButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:text="@string/profile_ultra"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnProfileBattery"
+                        style="@style/OptiiOutlineButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:text="@string/profile_battery"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnProfileBanking"
+                        style="@style/OptiiOutlineButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:text="@string/profile_banking"
+                        android:textSize="12sp" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -125,7 +260,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Escalas de animação One UI"
+                    android:text="@string/anim_title"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -135,7 +270,6 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Atual no sistema: 1,0x (Padrão)"
                     android:textColor="@color/text_secondary"
                     android:textSize="12.5sp" />
 
@@ -152,17 +286,17 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
-                        android:text="0,0x" />
+                        android:text="@string/anim_00" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAnim05"
-                        style="@style/OptiiTonalButton"
+                        style="@style/OptiiOutlineButton"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
-                        android:text="0,5x" />
+                        android:text="@string/anim_05" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAnim10"
@@ -171,12 +305,12 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:layout_weight="1"
-                        android:text="1,0x" />
+                        android:text="@string/anim_10" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Card de Ajustes Finos do Perfil Samsung -->
+        <!-- Card de Ajustes Finos do Perfil Samsung + Guardião Shizuku -->
         <com.google.android.material.card.MaterialCardView
             style="@style/OptiiCard"
             android:layout_width="match_parent"
@@ -192,7 +326,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Perfil de otimização Samsung"
+                    android:text="@string/toggles_title"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -201,7 +335,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Aplicado automaticamente ao ativar o Modo Dev Turbo."
+                    android:text="@string/toggles_subtitle"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -210,7 +344,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="Congelar apps em cache (menos CPU/RAM em 2º plano)"
+                    android:text="@string/sw_freezer"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
@@ -219,7 +353,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Limitação de varredura Wi-Fi (economiza bateria)"
+                    android:text="@string/sw_wifi_throttle"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
@@ -228,7 +362,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Desligar dados móveis sempre ativos no Wi-Fi"
+                    android:text="@string/sw_mobile_always_off"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
@@ -237,7 +371,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Resposta aprimorada de CPU Samsung One UI"
+                    android:text="@string/sw_samsung_cpu"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
@@ -249,10 +383,28 @@
                     android:background="@color/border_hairline" />
 
                 <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swDisableAdbOnBanking"
+                    android:id="@+id/swDisableUsbAdbOnBanking"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Desligar Depuração USB/Wi-Fi no Modo Banco"
+                    android:text="@string/sw_disable_usb_bank"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swDisableWifiAdbOnBanking"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/sw_disable_wifi_adb_bank"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swRevertDnsOnBanking"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/sw_revert_dns_bank"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
@@ -261,13 +413,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Restaurar animações para 1,0x ao ativar Modo Banco"
+                    android:text="@string/sw_restore_anim_bank"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Card de DNS Privado e Restauração -->
+        <!-- Card de DNS Privado, Read-back e Restauração -->
         <com.google.android.material.card.MaterialCardView
             style="@style/OptiiCard"
             android:layout_width="match_parent"
@@ -283,7 +435,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Rede e DNS Privado"
+                    android:text="@string/dns_title"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -293,7 +445,6 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Atual: Automático"
                     android:textColor="@color/text_secondary"
                     android:textSize="12.5sp" />
 
@@ -310,7 +461,8 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
-                        android:text="Auto" />
+                        android:text="@string/dns_auto"
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnDnsCloudflare"
@@ -320,7 +472,8 @@
                         android:layout_marginStart="4dp"
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
-                        android:text="1.1.1.1" />
+                        android:text="@string/dns_cloudflare"
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnDnsAdguard"
@@ -329,7 +482,8 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:layout_weight="1"
-                        android:text="AdGuard" />
+                        android:text="@string/dns_adguard"
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <View
@@ -339,9 +493,29 @@
                     android:layout_marginBottom="12dp"
                     android:background="@color/border_hairline" />
 
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/compat_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCompatReadback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:fontFamily="monospace"
+                    android:lineSpacingExtra="3dp"
+                    android:text="@string/compat_empty"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11.5sp" />
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
@@ -351,7 +525,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:text="Restaurar padrão" />
+                        android:text="@string/btn_restore_defaults" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnUnlockDevSamsung"
@@ -360,10 +534,10 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:text="Abrir Sobre/Dev" />
+                        android:text="@string/btn_open_about_dev" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
     </LinearLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>

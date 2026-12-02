@@ -20,10 +20,15 @@ import java.lang.reflect.Method;
 import java.util.Locale;
 
 /**
- * Coleta telemetria real de hardware, memória, armazenamento, bateria,
- * temperatura e versão One UI em aparelhos Samsung Android.
+ * Coleta telemetria real de hardware, memória, armazenamento, bateria (mA / Watts),
+ * temperatura, estado térmico e versão One UI em aparelhos Samsung Android.
+ * Deve ser chamado fora da Main Thread.
  */
 public final class SamsungDeviceInspector {
+
+    public static final int THERMAL_LEVEL_OK = 0;
+    public static final int THERMAL_LEVEL_WARN = 1;
+    public static final int THERMAL_LEVEL_DANGER = 2;
 
     public static final class Snapshot {
         public final String manufacturer;
@@ -52,9 +57,12 @@ public final class SamsungDeviceInspector {
         public final int batteryPercent;
         public final float batteryTempC;
         public final int batteryVoltageMv;
+        public final int batteryCurrentMa;
+        public final float batteryPowerWatts;
         public final boolean isCharging;
         public final String batteryHealth;
         public final String thermalStatusLabel;
+        public final int thermalLevel;
         public final boolean thermalWarning;
 
         public final int healthScore;
@@ -65,8 +73,9 @@ public final class SamsungDeviceInspector {
                 String securityPatch, int cpuCores, String cpuClockMhz, String primaryAbi,
                 long totalRamBytes, long availableRamBytes, int ramUsedPercent, boolean lowMemory,
                 long totalStorageBytes, long freeStorageBytes, int storageUsedPercent, boolean lowStorageWarning,
-                int batteryPercent, float batteryTempC, int batteryVoltageMv, boolean isCharging,
-                String batteryHealth, String thermalStatusLabel, boolean thermalWarning,
+                int batteryPercent, float batteryTempC, int batteryVoltageMv, int batteryCurrentMa,
+                float batteryPowerWatts, boolean isCharging, String batteryHealth,
+                String thermalStatusLabel, int thermalLevel, boolean thermalWarning,
                 int healthScore) {
             this.manufacturer = manufacturer;
             this.model = model;
@@ -91,9 +100,12 @@ public final class SamsungDeviceInspector {
             this.batteryPercent = batteryPercent;
             this.batteryTempC = batteryTempC;
             this.batteryVoltageMv = batteryVoltageMv;
+            this.batteryCurrentMa = batteryCurrentMa;
+            this.batteryPowerWatts = batteryPowerWatts;
             this.isCharging = isCharging;
             this.batteryHealth = batteryHealth;
             this.thermalStatusLabel = thermalStatusLabel;
+            this.thermalLevel = thermalLevel;
             this.thermalWarning = thermalWarning;
             this.healthScore = healthScore;
         }
@@ -117,9 +129,35 @@ public final class SamsungDeviceInspector {
                     : manufacturer.substring(0, 1).toUpperCase(Locale.ROOT) + manufacturer.substring(1);
             return capMan + " " + (model == null ? "" : model);
         }
+
+        @NonNull
+        public String formatPowerSummary() {
+            if (batteryCurrentMa == 0 || batteryPowerWatts <= 0.01f) {
+                return isCharging ? "Carregando" : "Saúde: " + batteryHealth;
+            }
+            String sign = isCharging ? "+" : "-";
+            return String.format(Locale.getDefault(), "%s%.1f W · %d mA",
+                    sign, batteryPowerWatts, Math.abs(batteryCurrentMa));
+        }
     }
 
     private SamsungDeviceInspector() {
+    }
+
+    public static boolean isSamsungDevice() {
+        String man = safeStr(Build.MANUFACTURER, "");
+        String brand = safeStr(Build.BRAND, "");
+        return man.toLowerCase(Locale.ROOT).contains("samsung")
+                || brand.toLowerCase(Locale.ROOT).contains("samsung");
+    }
+
+    public static long readFreeStorageBytesOnly() {
+        try {
+            StatFs statFs = new StatFs(Environment.getDataDirectory().getPath());
+            return Math.max(0L, statFs.getAvailableBytes());
+        } catch (Throwable ignored) {
+            return 0L;
+        }
     }
 
     @NonNull
@@ -128,8 +166,7 @@ public final class SamsungDeviceInspector {
         String model = safeStr(Build.MODEL, "Dispositivo");
         String deviceCode = safeStr(Build.DEVICE, "-");
         String board = safeStr(Build.BOARD, "-");
-        boolean isSamsung = manufacturer.toLowerCase(Locale.ROOT).contains("samsung")
-                || safeStr(Build.BRAND, "").toLowerCase(Locale.ROOT).contains("samsung");
+        boolean isSamsung = isSamsungDevice();
 
         String oneUi = detectOneUiVersion(isSamsung);
         String androidVer = safeStr(Build.VERSION.RELEASE, String.valueOf(Build.VERSION.SDK_INT));
@@ -162,7 +199,7 @@ public final class SamsungDeviceInspector {
         int storageUsedPct = (int) Math.round(((double) (totalStorage - freeStorage) / (double) totalStorage) * 100.0);
         boolean lowStorage = storageUsedPct >= 85;
 
-        // Bateria e temperatura
+        // Bateria, corrente (mA), tensão (mV) e potência (W)
         Intent batteryIntent = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int battPct = 0;
         float tempC = 0f;
@@ -185,17 +222,17 @@ public final class SamsungDeviceInspector {
                     BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_GOOD));
         }
 
+        int currentMa = readBatteryCurrentMa(context);
+        float powerWatts = computePowerWatts(currentMa, voltageMv);
+
         // Estado térmico
+        int rawThermalStatus = 0;
         String thermalLabel = "Normal";
-        boolean thermalWarning = tempC >= 40.0f;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
-                int thermal = pm.getCurrentThermalStatus();
-                thermalLabel = mapThermalStatus(thermal);
-                if (thermal >= PowerManager.THERMAL_STATUS_MODERATE) {
-                    thermalWarning = true;
-                }
+                rawThermalStatus = pm.getCurrentThermalStatus();
+                thermalLabel = mapThermalStatus(rawThermalStatus);
             }
         } else if (tempC >= 42.0f) {
             thermalLabel = "Elevada";
@@ -203,7 +240,10 @@ public final class SamsungDeviceInspector {
             thermalLabel = "Morna";
         }
 
-        int score = computeHealthScore(ramUsedPct, storageUsedPct, tempC, thermalWarning, bankingSafe);
+        int thermalLevel = classifyThermalLevel(tempC, rawThermalStatus);
+        boolean thermalWarning = thermalLevel >= THERMAL_LEVEL_WARN;
+
+        int score = computeHealthScore(ramUsedPct, storageUsedPct, tempC, thermalLevel == THERMAL_LEVEL_DANGER, bankingSafe);
 
         return new Snapshot(
                 manufacturer, model, deviceCode, board,
@@ -211,20 +251,48 @@ public final class SamsungDeviceInspector {
                 securityPatch, cpuCores, cpuClock, abi,
                 totalRam, availRam, ramUsedPct, lowMem,
                 totalStorage, freeStorage, storageUsedPct, lowStorage,
-                battPct, tempC, voltageMv, charging, health,
-                thermalLabel, thermalWarning, score
+                battPct, tempC, voltageMv, currentMa, powerWatts,
+                charging, health, thermalLabel, thermalLevel, thermalWarning, score
         );
     }
 
     /**
-     * Cálculo determinístico do índice de saúde (0 a 100) baseado em RAM, espaço livre,
-     * temperatura e prontidão bancária.
+     * Normaliza leitura de corrente do BatteryManager entre aparelhos que reportam µA ou mA.
      */
+    public static int normalizeCurrentToMa(int rawValue) {
+        if (rawValue == Integer.MIN_VALUE || rawValue == 0) {
+            return 0;
+        }
+        int abs = Math.abs(rawValue);
+        // Samsung/AOSP geralmente reporta microamperes (> 10.000); alguns kernels reportam mA diretamente
+        if (abs >= 10_000) {
+            return Math.round(rawValue / 1000f);
+        }
+        return rawValue;
+    }
+
+    public static float computePowerWatts(int currentMa, int voltageMv) {
+        if (currentMa == 0 || voltageMv <= 0) {
+            return 0f;
+        }
+        return (Math.abs((long) currentMa) * (long) voltageMv) / 1_000_000f;
+    }
+
+    public static int classifyThermalLevel(float batteryTempC, int powerManagerThermalStatus) {
+        if (batteryTempC >= 41.5f || powerManagerThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
+            return THERMAL_LEVEL_DANGER;
+        }
+        if (batteryTempC >= 38.5f || powerManagerThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) {
+            return THERMAL_LEVEL_WARN;
+        }
+        return THERMAL_LEVEL_OK;
+    }
+
     public static int computeHealthScore(
             int ramUsedPercent,
             int storageUsedPercent,
             float batteryTempC,
-            boolean thermalWarning,
+            boolean thermalCritical,
             boolean bankingSafe) {
         int score = 100;
         if (ramUsedPercent > 85) {
@@ -243,9 +311,9 @@ public final class SamsungDeviceInspector {
             score -= 7;
         }
 
-        if (thermalWarning || batteryTempC >= 42.0f) {
+        if (thermalCritical || batteryTempC >= 41.5f) {
             score -= 18;
-        } else if (batteryTempC >= 38.0f) {
+        } else if (batteryTempC >= 38.5f) {
             score -= 8;
         }
 
@@ -271,6 +339,19 @@ public final class SamsungDeviceInspector {
         }
         double gb = mb / 1024.0;
         return String.format(Locale.getDefault(), "%.2f GB", gb);
+    }
+
+    private static int readBatteryCurrentMa(@NonNull Context context) {
+        try {
+            BatteryManager bm = (BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
+            if (bm == null) {
+                return 0;
+            }
+            int raw = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+            return normalizeCurrentToMa(raw);
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     @NonNull

@@ -3,14 +3,15 @@ package com.optiiphone.app.ui;
 import android.Manifest;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.service.quicksettings.TileService;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -21,44 +22,57 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.NestedScrollView;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.optiiphone.app.BuildConfig;
 import com.optiiphone.app.R;
 import com.optiiphone.app.core.BackgroundAppManager;
+import com.optiiphone.app.core.BankingAppCatalog;
 import com.optiiphone.app.core.OptimizationHistoryStore;
 import com.optiiphone.app.core.PermissionAuditor;
 import com.optiiphone.app.core.SafeStorageCleaner;
 import com.optiiphone.app.core.SamsungDevController;
 import com.optiiphone.app.core.SamsungDeviceInspector;
+import com.optiiphone.app.service.BankingReminderReceiver;
 import com.optiiphone.app.service.OptiiNotificationHelper;
-import com.optiiphone.app.service.OptiiTileService;
+import com.optiiphone.app.shizuku.ShizukuBridge;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import rikka.shizuku.Shizuku;
+
 public class MainActivity extends AppCompatActivity {
 
     public static final String EXTRA_OPEN_SETUP = "extra_open_setup";
+    private static final String STATE_SELECTED_TAB = "state_selected_tab";
+    private static final String ACTION_SHORTCUT_BANK = "com.optiiphone.app.shortcut.BANK_MODE";
+    private static final String ACTION_SHORTCUT_TURBO = "com.optiiphone.app.shortcut.TURBO_MODE";
+    private static final String ACTION_SHORTCUT_OPTIMIZE = "com.optiiphone.app.shortcut.OPTIMIZE_NOW";
+    private static final String GITHUB_RELEASES_URL = "https://github.com/dhiogoFrutuoso/OptiiPhone/releases";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private View tabOverview;
-    private View tabDev;
-    private View tabClean;
-    private View tabReport;
+    private SwipeRefreshLayout swipeRefresh;
+    private NestedScrollView tabOverview;
+    private NestedScrollView tabDev;
+    private NestedScrollView tabClean;
+    private NestedScrollView tabReport;
     private BottomNavigationView bottomNav;
 
     // Cabeçalho
@@ -70,6 +84,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvHeroStatusTitle;
     private TextView tvHeroStatusSub;
     private TextView tvHeroThermalPill;
+    private MaterialButton btnQuickCoolDown;
     private TextView tvMetricRam;
     private TextView tvMetricRamSub;
     private TextView tvMetricStorage;
@@ -82,45 +97,94 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvOverviewDevDesc;
     private MaterialButton btnQuickToggleDev;
     private TextView tvOverviewPermSummary;
+    private LinearLayout containerBankApps;
+    private TextView tvBankAppsEmpty;
+    private MaterialButton btnTimerOff;
+    private MaterialButton btnTimer5;
+    private MaterialButton btnTimer10;
+    private MaterialButton btnTimer15;
 
     // Aba Dev Samsung
     private TextView tvDevHeroState;
     private TextView tvDevHeroDetail;
     private TextView tvDevAuthBanner;
+    private TextView tvBankAuditHeader;
+    private TextView tvBankAuditItems;
     private TextView tvCurrentAnimScale;
     private TextView tvCurrentDns;
+    private TextView tvCompatReadback;
+    private MaterialButton btnProfileBalanced;
+    private MaterialButton btnProfileUltra;
+    private MaterialButton btnProfileBattery;
+    private MaterialButton btnProfileBanking;
+    private MaterialButton btnAnim00;
+    private MaterialButton btnAnim05;
+    private MaterialButton btnAnim10;
+    private MaterialButton btnDnsAuto;
+    private MaterialButton btnDnsCloudflare;
+    private MaterialButton btnDnsAdguard;
     private MaterialSwitch swCachedFreezer;
     private MaterialSwitch swWifiThrottle;
     private MaterialSwitch swMobileAlwaysOff;
     private MaterialSwitch swSamsungCpuBoost;
-    private MaterialSwitch swDisableAdbOnBanking;
+    private MaterialSwitch swDisableUsbAdbOnBanking;
+    private MaterialSwitch swDisableWifiAdbOnBanking;
+    private MaterialSwitch swRevertDnsOnBanking;
     private MaterialSwitch swRestoreAnimOnBanking;
 
     // Aba Limpeza
     private TextView tvCleanScanTotal;
     private TextView tvCleanScanBreakdown;
     private TextView tvCleanRamDetail;
+    private TextView tvShizukuStatus;
+    private TextView tvShizukuOutput;
     private TextView tvAppAuditSubtitle;
-    private LinearLayout containerAppAuditList;
+    private AppAuditAdapter appAuditAdapter;
 
     // Aba Relatório
     private LinearLayout containerPermissionsList;
     private TextView tvHardwareSpecs;
-    private LinearLayout containerHistoryList;
+    private TextView tvVersionUpdateInfo;
+    private TextView tvHistoryEmpty;
+    private HistoryAdapter historyAdapter;
 
     // Estado em memória
     private SafeStorageCleaner.ScanReport lastScanReport;
     private boolean bindingSwitches = false;
     private boolean optimizationRunning = false;
+    private boolean shizukuTaskRunning = false;
+    private boolean shizukuListenerRegistered = false;
+
+    private final Shizuku.OnRequestPermissionResultListener shizukuPermListener = (requestCode, grantResult) -> {
+        if (requestCode == ShizukuBridge.REQUEST_CODE_SHIZUKU && isUiAlive()) {
+            boolean granted = grantResult == PackageManager.PERMISSION_GRANTED;
+            toast(granted ? "Shizuku autorizado! Recursos Power User liberados." : "Permissão do Shizuku negada.");
+            refreshAllStateAsync();
+        }
+    };
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-                refreshAllState();
+                if (!isUiAlive()) return;
+                refreshAllStateAsync();
                 toast(granted ? "Notificações ativadas." : "Permissão de notificação negada.");
             });
 
+    private final ActivityResultLauncher<Uri> safFolderPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), uri -> {
+                if (!isUiAlive() || uri == null) return;
+                try {
+                    int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                    getContentResolver().takePersistableUriPermission(uri, flags);
+                } catch (Throwable ignored) {
+                }
+                SafeStorageCleaner.addAuthorizedSafUri(this, uri);
+                toast("Pasta SAF autorizada com proteção de .apk ativa.");
+                runStorageScanAsync(true);
+            });
+
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
@@ -128,26 +192,95 @@ public class MainActivity extends AppCompatActivity {
 
         applyWindowInsets();
         bindViews();
+        setupRecyclerViews();
         bindActions();
         loadDevProfileSwitches();
+        registerShizukuListener();
 
-        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_SETUP, false)) {
-            bottomNav.setSelectedItemId(R.id.nav_dev);
-            mainHandler.post(this::showAutonomousSetupSheet);
+        if (savedInstanceState != null) {
+            int tabId = savedInstanceState.getInt(STATE_SELECTED_TAB, R.id.nav_overview);
+            bottomNav.setSelectedItemId(tabId);
+        }
+
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(@NonNull Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (bottomNav != null) {
+            outState.putInt(STATE_SELECTED_TAB, bottomNav.getSelectedItemId());
         }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refreshAllState();
-        requestTileSync();
+        refreshAllStateAsync();
+        OptiiNotificationHelper.syncExternalSurfaces(this);
     }
 
     @Override
     protected void onDestroy() {
-        super.onDestroy();
+        unregisterShizukuListener();
+        mainHandler.removeCallbacksAndMessages(null);
         executor.shutdownNow();
+        super.onDestroy();
+    }
+
+    private boolean isUiAlive() {
+        return !isFinishing() && !isDestroyed();
+    }
+
+    private void registerShizukuListener() {
+        try {
+            Shizuku.addRequestPermissionResultListener(shizukuPermListener);
+            shizukuListenerRegistered = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void unregisterShizukuListener() {
+        if (shizukuListenerRegistered) {
+            try {
+                Shizuku.removeRequestPermissionResultListener(shizukuPermListener);
+            } catch (Throwable ignored) {
+            }
+            shizukuListenerRegistered = false;
+        }
+    }
+
+    private void handleIncomingIntent(@Nullable Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String action = intent.getAction();
+        if (ACTION_SHORTCUT_BANK.equals(action)) {
+            bottomNav.setSelectedItemId(R.id.nav_dev);
+            mainHandler.post(this::executeDisableForBanking);
+            return;
+        }
+        if (ACTION_SHORTCUT_TURBO.equals(action)) {
+            bottomNav.setSelectedItemId(R.id.nav_dev);
+            mainHandler.post(this::executeEnableTurboDev);
+            return;
+        }
+        if (ACTION_SHORTCUT_OPTIMIZE.equals(action)) {
+            bottomNav.setSelectedItemId(R.id.nav_overview);
+            mainHandler.post(this::runFullOneClickOptimization);
+            return;
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_SETUP, false)) {
+            bottomNav.setSelectedItemId(R.id.nav_dev);
+            mainHandler.post(this::openAutonomousSetupSheet);
+        }
     }
 
     private void applyWindowInsets() {
@@ -176,6 +309,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void bindViews() {
+        swipeRefresh = findViewById(R.id.swipeRefresh);
         tabOverview = findViewById(R.id.tabOverview);
         tabDev = findViewById(R.id.tabDev);
         tabClean = findViewById(R.id.tabClean);
@@ -189,6 +323,7 @@ public class MainActivity extends AppCompatActivity {
         tvHeroStatusTitle = findViewById(R.id.tvHeroStatusTitle);
         tvHeroStatusSub = findViewById(R.id.tvHeroStatusSub);
         tvHeroThermalPill = findViewById(R.id.tvHeroThermalPill);
+        btnQuickCoolDown = findViewById(R.id.btnQuickCoolDown);
         tvMetricRam = findViewById(R.id.tvMetricRam);
         tvMetricRamSub = findViewById(R.id.tvMetricRamSub);
         tvMetricStorage = findViewById(R.id.tvMetricStorage);
@@ -201,60 +336,125 @@ public class MainActivity extends AppCompatActivity {
         tvOverviewDevDesc = findViewById(R.id.tvOverviewDevDesc);
         btnQuickToggleDev = findViewById(R.id.btnQuickToggleDev);
         tvOverviewPermSummary = findViewById(R.id.tvOverviewPermSummary);
+        containerBankApps = findViewById(R.id.containerBankApps);
+        tvBankAppsEmpty = findViewById(R.id.tvBankAppsEmpty);
+        btnTimerOff = findViewById(R.id.btnTimerOff);
+        btnTimer5 = findViewById(R.id.btnTimer5);
+        btnTimer10 = findViewById(R.id.btnTimer10);
+        btnTimer15 = findViewById(R.id.btnTimer15);
 
         tvDevHeroState = findViewById(R.id.tvDevHeroState);
         tvDevHeroDetail = findViewById(R.id.tvDevHeroDetail);
         tvDevAuthBanner = findViewById(R.id.tvDevAuthBanner);
+        tvBankAuditHeader = findViewById(R.id.tvBankAuditHeader);
+        tvBankAuditItems = findViewById(R.id.tvBankAuditItems);
         tvCurrentAnimScale = findViewById(R.id.tvCurrentAnimScale);
         tvCurrentDns = findViewById(R.id.tvCurrentDns);
+        tvCompatReadback = findViewById(R.id.tvCompatReadback);
+        btnProfileBalanced = findViewById(R.id.btnProfileBalanced);
+        btnProfileUltra = findViewById(R.id.btnProfileUltra);
+        btnProfileBattery = findViewById(R.id.btnProfileBattery);
+        btnProfileBanking = findViewById(R.id.btnProfileBanking);
+        btnAnim00 = findViewById(R.id.btnAnim00);
+        btnAnim05 = findViewById(R.id.btnAnim05);
+        btnAnim10 = findViewById(R.id.btnAnim10);
+        btnDnsAuto = findViewById(R.id.btnDnsAuto);
+        btnDnsCloudflare = findViewById(R.id.btnDnsCloudflare);
+        btnDnsAdguard = findViewById(R.id.btnDnsAdguard);
         swCachedFreezer = findViewById(R.id.swCachedFreezer);
         swWifiThrottle = findViewById(R.id.swWifiThrottle);
         swMobileAlwaysOff = findViewById(R.id.swMobileAlwaysOff);
         swSamsungCpuBoost = findViewById(R.id.swSamsungCpuBoost);
-        swDisableAdbOnBanking = findViewById(R.id.swDisableAdbOnBanking);
+        swDisableUsbAdbOnBanking = findViewById(R.id.swDisableUsbAdbOnBanking);
+        swDisableWifiAdbOnBanking = findViewById(R.id.swDisableWifiAdbOnBanking);
+        swRevertDnsOnBanking = findViewById(R.id.swRevertDnsOnBanking);
         swRestoreAnimOnBanking = findViewById(R.id.swRestoreAnimOnBanking);
 
         tvCleanScanTotal = findViewById(R.id.tvCleanScanTotal);
         tvCleanScanBreakdown = findViewById(R.id.tvCleanScanBreakdown);
         tvCleanRamDetail = findViewById(R.id.tvCleanRamDetail);
+        tvShizukuStatus = findViewById(R.id.tvShizukuStatus);
+        tvShizukuOutput = findViewById(R.id.tvShizukuOutput);
         tvAppAuditSubtitle = findViewById(R.id.tvAppAuditSubtitle);
-        containerAppAuditList = findViewById(R.id.containerAppAuditList);
 
         containerPermissionsList = findViewById(R.id.containerPermissionsList);
         tvHardwareSpecs = findViewById(R.id.tvHardwareSpecs);
-        containerHistoryList = findViewById(R.id.containerHistoryList);
+        tvVersionUpdateInfo = findViewById(R.id.tvVersionUpdateInfo);
+        tvHistoryEmpty = findViewById(R.id.tvHistoryEmpty);
+    }
+
+    private void setupRecyclerViews() {
+        RecyclerView rvApps = findViewById(R.id.rvAppAudit);
+        rvApps.setLayoutManager(new LinearLayoutManager(this));
+        appAuditAdapter = new AppAuditAdapter(entry ->
+                safeStartActivity(PermissionAuditor.buildAppDetailsIntent(this, entry.packageName)));
+        rvApps.setAdapter(appAuditAdapter);
+
+        RecyclerView rvHistory = findViewById(R.id.rvHistory);
+        rvHistory.setLayoutManager(new LinearLayoutManager(this));
+        historyAdapter = new HistoryAdapter();
+        rvHistory.setAdapter(historyAdapter);
     }
 
     private void bindActions() {
+        swipeRefresh.setColorSchemeColors(ContextCompat.getColor(this, R.color.brand_primary));
+        swipeRefresh.setOnRefreshListener(() -> {
+            refreshAllStateAsync();
+            if (bottomNav.getSelectedItemId() == R.id.nav_clean) {
+                loadAppAuditAsync();
+            }
+        });
+
         bottomNav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             tabOverview.setVisibility(id == R.id.nav_overview ? View.VISIBLE : View.GONE);
             tabDev.setVisibility(id == R.id.nav_dev ? View.VISIBLE : View.GONE);
             tabClean.setVisibility(id == R.id.nav_clean ? View.VISIBLE : View.GONE);
             tabReport.setVisibility(id == R.id.nav_report ? View.VISIBLE : View.GONE);
-            if (id == R.id.nav_clean && containerAppAuditList.getChildCount() == 0) {
+            if (id == R.id.nav_clean && appAuditAdapter.getItemCount() == 0) {
                 loadAppAuditAsync();
             }
             return true;
         });
 
+        bottomNav.setOnItemReselectedListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.nav_overview) tabOverview.smoothScrollTo(0, 0);
+            else if (id == R.id.nav_dev) tabDev.smoothScrollTo(0, 0);
+            else if (id == R.id.nav_clean) tabClean.smoothScrollTo(0, 0);
+            else if (id == R.id.nav_report) tabReport.smoothScrollTo(0, 0);
+        });
+
         // Painel
         btnOneClickOptimize.setOnClickListener(v -> runFullOneClickOptimization());
+        btnQuickCoolDown.setOnClickListener(v -> executeCoolingMode());
         btnQuickToggleDev.setOnClickListener(v -> toggleSamsungDevModeSmart());
         findViewById(R.id.btnQuickOpenDevTab).setOnClickListener(v -> bottomNav.setSelectedItemId(R.id.nav_dev));
         findViewById(R.id.btnOverviewPermissions).setOnClickListener(v -> bottomNav.setSelectedItemId(R.id.nav_report));
         tvHeaderBankBadge.setOnClickListener(v -> toggleSamsungDevModeSmart());
 
+        btnTimerOff.setOnClickListener(v -> selectBankReturnTimer(0));
+        btnTimer5.setOnClickListener(v -> selectBankReturnTimer(5));
+        btnTimer10.setOnClickListener(v -> selectBankReturnTimer(10));
+        btnTimer15.setOnClickListener(v -> selectBankReturnTimer(15));
+
         // Dev Samsung
         findViewById(R.id.btnEnableTurboDev).setOnClickListener(v -> executeEnableTurboDev());
         findViewById(R.id.btnDisableForBanking).setOnClickListener(v -> executeDisableForBanking());
-        findViewById(R.id.btnSetupAutonomousDev).setOnClickListener(v -> showAutonomousSetupSheet());
-        findViewById(R.id.btnAnim00).setOnClickListener(v -> selectAnimationScale(0.0f));
-        findViewById(R.id.btnAnim05).setOnClickListener(v -> selectAnimationScale(0.5f));
-        findViewById(R.id.btnAnim10).setOnClickListener(v -> selectAnimationScale(1.0f));
-        findViewById(R.id.btnDnsAuto).setOnClickListener(v -> selectDnsPreset(SamsungDevController.DNS_AUTO));
-        findViewById(R.id.btnDnsCloudflare).setOnClickListener(v -> selectDnsPreset(SamsungDevController.DNS_CLOUDFLARE));
-        findViewById(R.id.btnDnsAdguard).setOnClickListener(v -> selectDnsPreset(SamsungDevController.DNS_ADGUARD));
+        findViewById(R.id.btnFixBankingAll).setOnClickListener(v -> executeDisableForBanking());
+        findViewById(R.id.btnSetupAutonomousDev).setOnClickListener(v -> openAutonomousSetupSheet());
+
+        btnProfileBalanced.setOnClickListener(v -> applyOneUiProfile(SamsungDevController.OneUiProfile.BALANCED));
+        btnProfileUltra.setOnClickListener(v -> applyOneUiProfile(SamsungDevController.OneUiProfile.ULTRA_FLUID));
+        btnProfileBattery.setOnClickListener(v -> applyOneUiProfile(SamsungDevController.OneUiProfile.BATTERY_COOL));
+        btnProfileBanking.setOnClickListener(v -> applyOneUiProfile(SamsungDevController.OneUiProfile.BANKING_SHIELD));
+
+        btnAnim00.setOnClickListener(v -> selectAnimationScale(0.0f));
+        btnAnim05.setOnClickListener(v -> selectAnimationScale(0.5f));
+        btnAnim10.setOnClickListener(v -> selectAnimationScale(1.0f));
+        btnDnsAuto.setOnClickListener(v -> selectDnsPreset(SamsungDevController.DNS_AUTO));
+        btnDnsCloudflare.setOnClickListener(v -> selectDnsPreset(SamsungDevController.DNS_CLOUDFLARE));
+        btnDnsAdguard.setOnClickListener(v -> selectDnsPreset(SamsungDevController.DNS_ADGUARD));
         findViewById(R.id.btnRestoreDefaults).setOnClickListener(v -> executeRestoreDefaults());
         findViewById(R.id.btnUnlockDevSamsung).setOnClickListener(v -> launchSamsungDevUnlockAssistant());
 
@@ -263,19 +463,29 @@ public class MainActivity extends AppCompatActivity {
         swWifiThrottle.setOnClickListener(saveSwitchListener);
         swMobileAlwaysOff.setOnClickListener(saveSwitchListener);
         swSamsungCpuBoost.setOnClickListener(saveSwitchListener);
-        swDisableAdbOnBanking.setOnClickListener(saveSwitchListener);
+        swDisableUsbAdbOnBanking.setOnClickListener(saveSwitchListener);
+        swDisableWifiAdbOnBanking.setOnClickListener(saveSwitchListener);
+        swRevertDnsOnBanking.setOnClickListener(saveSwitchListener);
         swRestoreAnimOnBanking.setOnClickListener(saveSwitchListener);
 
-        // Limpeza
-        findViewById(R.id.btnScanStorage).setOnClickListener(v -> runStorageScanAsync());
-        findViewById(R.id.btnRunSafeClean).setOnClickListener(v -> runSafeCleanAsync());
+        // Limpeza + SAF + Shizuku Power User
+        findViewById(R.id.btnPickSafFolder).setOnClickListener(v -> safFolderPickerLauncher.launch(null));
+        findViewById(R.id.btnScanStorage).setOnClickListener(v -> runStorageScanAsync(true));
+        findViewById(R.id.btnRunSafeClean).setOnClickListener(v -> runSafeCleanWithPreview());
         findViewById(R.id.btnTrimRam).setOnClickListener(v -> runRamTrimAsync());
         findViewById(R.id.btnOpenSamsungCare).setOnClickListener(v -> openSamsungDeviceCare());
         findViewById(R.id.btnRefreshApps).setOnClickListener(v -> loadAppAuditAsync());
 
-        // Relatório
-        findViewById(R.id.btnShareReport).setOnClickListener(v -> shareTechnicalReport());
-        findViewById(R.id.btnCopyReport).setOnClickListener(v -> copyTechnicalReport());
+        findViewById(R.id.btnShizukuConnect).setOnClickListener(v -> connectShizuku());
+        findViewById(R.id.btnShizukuTrimCaches).setOnClickListener(v -> runShizukuTrimCaches());
+        findViewById(R.id.btnShizukuArtBoost).setOnClickListener(v -> runShizukuArtBoost());
+        findViewById(R.id.btnShizukuForceStop).setOnClickListener(v -> runShizukuForceStop());
+        findViewById(R.id.btnShizukuBloatware).setOnClickListener(v -> openBloatwareFreezerDialog());
+
+        // Relatório + Updates Offline (Opção A)
+        findViewById(R.id.btnShareReport).setOnClickListener(v -> exportTechnicalReportAsync(true));
+        findViewById(R.id.btnCopyReport).setOnClickListener(v -> exportTechnicalReportAsync(false));
+        findViewById(R.id.btnCheckUpdatesGithub).setOnClickListener(v -> openGithubReleasesPage());
     }
 
     private void loadDevProfileSwitches() {
@@ -285,7 +495,9 @@ public class MainActivity extends AppCompatActivity {
         swWifiThrottle.setChecked(cfg.enableWifiThrottle);
         swMobileAlwaysOff.setChecked(cfg.disableMobileAlwaysOn);
         swSamsungCpuBoost.setChecked(cfg.enableSamsungCpuBoost);
-        swDisableAdbOnBanking.setChecked(cfg.disableAdbOnBanking);
+        swDisableUsbAdbOnBanking.setChecked(cfg.disableUsbAdbOnBanking);
+        swDisableWifiAdbOnBanking.setChecked(cfg.disableWifiAdbOnBanking);
+        swRevertDnsOnBanking.setChecked(cfg.revertDnsOnBanking);
         swRestoreAnimOnBanking.setChecked(cfg.restoreAnimOnBanking);
         bindingSwitches = false;
     }
@@ -297,104 +509,288 @@ public class MainActivity extends AppCompatActivity {
         SamsungDevController.DevConfig prev = SamsungDevController.loadConfig(this);
         SamsungDevController.DevConfig updated = new SamsungDevController.DevConfig(
                 prev.targetAnimScale,
-                swDisableAdbOnBanking.isChecked(),
+                swDisableUsbAdbOnBanking.isChecked(),
+                swDisableWifiAdbOnBanking.isChecked(),
+                swRevertDnsOnBanking.isChecked(),
                 swRestoreAnimOnBanking.isChecked(),
                 swCachedFreezer.isChecked(),
                 swWifiThrottle.isChecked(),
                 swMobileAlwaysOff.isChecked(),
                 swSamsungCpuBoost.isChecked(),
-                prev.privateDnsPreset
+                prev.privateDnsPreset,
+                prev.activeProfile,
+                prev.bankTimerMinutes
         );
         SamsungDevController.saveConfig(this, updated);
-        toast("Perfil Samsung salvo.");
+        toast(getString(R.string.toast_profile_saved));
     }
 
-    private void refreshAllState() {
-        SamsungDevController.DevState dev = SamsungDevController.readState(this);
-        SamsungDeviceInspector.Snapshot snap = SamsungDeviceInspector.inspect(this, dev.isBankingSafe());
-        PermissionAuditor.Status perms = PermissionAuditor.audit(this);
+    /**
+     * Executa toda a telemetria, auditoria e leitura de histórico fora da Main Thread.
+     */
+    private void refreshAllStateAsync() {
+        if (executor.isShutdown()) {
+            return;
+        }
+        executor.execute(() -> {
+            Context appCtx = getApplicationContext();
+            SamsungDevController.DevState dev = SamsungDevController.readState(appCtx);
+            SamsungDevController.DevConfig cfg = SamsungDevController.loadConfig(appCtx);
+            SamsungDeviceInspector.Snapshot snap = SamsungDeviceInspector.inspect(appCtx, dev.isBankingSafe());
+            PermissionAuditor.Status perms = PermissionAuditor.audit(appCtx);
+            List<OptimizationHistoryStore.SessionEntry> history = OptimizationHistoryStore.loadAll(appCtx);
+            List<BankingAppCatalog.InstalledBankApp> banks = BankingAppCatalog.findInstalled(appCtx);
+            String shizukuStatus = ShizukuBridge.getStatusText(appCtx);
+            String compatSummary = SamsungDevController.loadLastCompatSummary(appCtx);
 
-        // Cabeçalho
+            mainHandler.post(() -> {
+                if (!isUiAlive()) {
+                    return;
+                }
+                swipeRefresh.setRefreshing(false);
+                bindDashboardState(snap, dev, cfg, perms, history, banks, shizukuStatus, compatSummary);
+            });
+        });
+    }
+
+    private void bindDashboardState(
+            @NonNull SamsungDeviceInspector.Snapshot snap,
+            @NonNull SamsungDevController.DevState dev,
+            @NonNull SamsungDevController.DevConfig cfg,
+            @NonNull PermissionAuditor.Status perms,
+            @NonNull List<OptimizationHistoryStore.SessionEntry> history,
+            @NonNull List<BankingAppCatalog.InstalledBankApp> banks,
+            @NonNull String shizukuStatus,
+            @NonNull String compatSummary) {
+        // Cabeçalho + selo semântico 3 estados (ok / amber / danger)
         tvHeaderDevice.setText(snap.getDeviceDisplayName() + " · " + snap.oneUiVersion);
-        if (dev.isBankingSafe()) {
-            tvHeaderBankBadge.setText("Modo Banco");
+        if (dev.bankingAudit.fullyReady) {
+            tvHeaderBankBadge.setText(R.string.badge_bank_safe);
             tvHeaderBankBadge.setBackgroundResource(R.drawable.bg_pill_ok);
             tvHeaderBankBadge.setTextColor(ContextCompat.getColor(this, R.color.status_ok));
+        } else if (dev.bankingAudit.criticalBlocked) {
+            tvHeaderBankBadge.setText(R.string.badge_dev_active);
+            tvHeaderBankBadge.setBackgroundResource(R.drawable.bg_pill_danger);
+            tvHeaderBankBadge.setTextColor(ContextCompat.getColor(this, R.color.status_danger));
         } else {
-            tvHeaderBankBadge.setText("Dev Ativo");
+            tvHeaderBankBadge.setText(R.string.badge_bank_blocked);
             tvHeaderBankBadge.setBackgroundResource(R.drawable.bg_pill_amber);
             tvHeaderBankBadge.setTextColor(ContextCompat.getColor(this, R.color.status_amber));
         }
 
-        // Hero Gauge e Telemetria
-        healthGauge.setScore(snap.healthScore, "SAÚDE");
+        // Hero Gauge, Térmica e Energia (mA / Watts)
+        healthGauge.setScore(snap.healthScore, getString(R.string.gauge_label_health));
         if (snap.healthScore >= 85) {
-            tvHeroStatusTitle.setText("Desempenho saudável");
+            tvHeroStatusTitle.setText(R.string.hero_status_healthy);
         } else if (snap.healthScore >= 65) {
-            tvHeroStatusTitle.setText("Otimização recomendada");
+            tvHeroStatusTitle.setText(R.string.hero_status_recommended);
         } else {
-            tvHeroStatusTitle.setText("Atenção em recursos");
+            tvHeroStatusTitle.setText(R.string.hero_status_attention);
         }
         StringBuilder heroSub = new StringBuilder();
         heroSub.append("Android ").append(snap.androidVersion)
                 .append(" · ").append(snap.cpuCores).append(" núcleos · ").append(snap.cpuClockMhz);
         if (snap.lowStorageWarning) {
-            heroSub.append("\nEspaço livre abaixo de 15% — recomenda-se limpeza segura.");
+            heroSub.append("\n").append(getString(R.string.hero_low_storage_warning));
         }
         tvHeroStatusSub.setText(heroSub.toString());
+
         tvHeroThermalPill.setText(String.format(Locale.getDefault(),
                 "%.1f °C · %s", snap.batteryTempC, snap.thermalStatusLabel));
+        if (snap.thermalLevel == SamsungDeviceInspector.THERMAL_LEVEL_DANGER) {
+            tvHeroThermalPill.setBackgroundResource(R.drawable.bg_pill_danger);
+            tvHeroThermalPill.setTextColor(ContextCompat.getColor(this, R.color.status_danger));
+            btnQuickCoolDown.setVisibility(View.VISIBLE);
+        } else if (snap.thermalLevel == SamsungDeviceInspector.THERMAL_LEVEL_WARN) {
+            tvHeroThermalPill.setBackgroundResource(R.drawable.bg_pill_amber);
+            tvHeroThermalPill.setTextColor(ContextCompat.getColor(this, R.color.status_amber));
+            btnQuickCoolDown.setVisibility(View.VISIBLE);
+        } else {
+            tvHeroThermalPill.setBackgroundResource(R.drawable.bg_hero_metric);
+            tvHeroThermalPill.setTextColor(ContextCompat.getColor(this, R.color.text_on_hero));
+            btnQuickCoolDown.setVisibility(View.GONE);
+        }
 
         tvMetricRam.setText(SamsungDeviceInspector.formatBytes(snap.availableRamBytes));
         tvMetricRamSub.setText(snap.ramUsedPercent + "% em uso");
         tvMetricStorage.setText(SamsungDeviceInspector.formatBytes(snap.freeStorageBytes));
         tvMetricStorageSub.setText(snap.storageUsedPercent + "% ocupado");
         tvMetricBattery.setText(snap.batteryPercent + "%");
-        tvMetricBatterySub.setText(snap.isCharging ? "Carregando" : "Saúde: " + snap.batteryHealth);
+        tvMetricBatterySub.setText(snap.formatPowerSummary());
 
-        // Card 1-Clique Dev no Painel
+        // Chave 1-Clique no Painel
         if (dev.isBankingSafe()) {
-            tvOverviewDevTitle.setText("Modo Banco Seguro (Dev desligado)");
-            tvOverviewDevDesc.setText("Opções do desenvolvedor e depuração ocultas. Apps bancários e gov.br abrem sem bloqueios.");
-            btnQuickToggleDev.setText("Ativar Dev Turbo");
+            tvOverviewDevTitle.setText(R.string.card_dev_bank_title);
+            tvOverviewDevDesc.setText(R.string.card_dev_bank_desc);
+            btnQuickToggleDev.setText(R.string.btn_activate_turbo);
         } else {
-            tvOverviewDevTitle.setText("Modo Desenvolvedor Samsung ativo");
-            tvOverviewDevDesc.setText("Animações em " + SamsungDevController.formatScale(dev.windowAnimScale)
-                    + ". Toque ao lado para ocultar antes de abrir apps de banco.");
-            btnQuickToggleDev.setText("Ativar Modo Banco");
+            tvOverviewDevTitle.setText(R.string.card_dev_active_title);
+            tvOverviewDevDesc.setText(getString(R.string.card_dev_active_desc,
+                    SamsungDevController.formatScale(dev.windowAnimScale)));
+            btnQuickToggleDev.setText(R.string.btn_activate_bank);
         }
-        tvOverviewPermSummary.setText("Permissões autônomas ativas: " + perms.grantedCount() + "/" + perms.totalCount());
+        tvOverviewPermSummary.setText(getString(R.string.perm_summary_format,
+                perms.grantedCount(), perms.totalCount()));
+
+        // Timer e Lançador de Bancos
+        highlightBankTimer(cfg.bankTimerMinutes);
+        renderBankLauncherChips(banks);
 
         // Aba Dev Samsung
         if (dev.isBankingSafe()) {
-            tvDevHeroState.setText("Modo Banco Seguro (Desligado)");
-            tvDevHeroDetail.setText("Opções do desenvolvedor, Depuração USB e Wi-Fi desligadas. Toque em 'Ativar Dev Turbo' para aplicar o perfil Samsung.");
+            tvDevHeroState.setText(R.string.dev_hero_bank_title);
+            tvDevHeroDetail.setText(R.string.dev_hero_bank_desc);
         } else {
-            tvDevHeroState.setText("Modo Desenvolvedor Ativo");
-            tvDevHeroDetail.setText("Opções do desenvolvedor ligadas (" + SamsungDevController.formatScale(dev.windowAnimScale)
-                    + "). Toque em 'Modo Banco (OFF)' para ocultar em 1 clique.");
+            tvDevHeroState.setText(R.string.dev_hero_active_title);
+            tvDevHeroDetail.setText(getString(R.string.dev_hero_active_desc,
+                    SamsungDevController.formatScale(dev.windowAnimScale)));
         }
+        tvDevAuthBanner.setText(dev.hasSecurePermission
+                ? R.string.dev_auth_granted
+                : R.string.dev_auth_pending);
 
-        if (dev.hasSecurePermission) {
-            tvDevAuthBanner.setText("Chave autônoma WRITE_SECURE_SETTINGS ativa. Alternância instantânea em 1 clique liberada (inclusive pelo Painel Rápido Samsung).");
-        } else {
-            tvDevAuthBanner.setText("Conceda WRITE_SECURE_SETTINGS 1 única vez (direto no celular via Shizuku/aShell ou pelo PC) para ligar/desligar o Modo Dev em 1 clique.");
+        // Auditoria Bancária 5 Pontos
+        tvBankAuditHeader.setText(String.format(Locale.getDefault(),
+                "Prontidão Bancária (%d/%d pontos)",
+                dev.bankingAudit.passedCount, dev.bankingAudit.items.size()));
+        StringBuilder auditSb = new StringBuilder();
+        for (int i = 0; i < dev.bankingAudit.items.size(); i++) {
+            SamsungDevController.BankingCheckItem item = dev.bankingAudit.items.get(i);
+            if (i > 0) auditSb.append('\n');
+            auditSb.append(item.passed ? "[OK] " : "[!!] ")
+                    .append(item.title).append(" — ").append(item.detail);
         }
+        tvBankAuditItems.setText(auditSb.toString());
 
-        tvCurrentAnimScale.setText("Atual no sistema: " + SamsungDevController.formatScale(dev.windowAnimScale));
+        // Destaques visuais ativos (Perfis, Animações, DNS)
+        highlightProfileButtons(cfg.activeProfile);
+        highlightAnimationButtons(dev.windowAnimScale);
+        highlightDnsButtons(dev.privateDnsMode, dev.privateDnsHost);
+
+        tvCurrentAnimScale.setText(getString(R.string.anim_current_format,
+                SamsungDevController.formatScale(dev.windowAnimScale)));
         String dnsLabel = "hostname".equals(dev.privateDnsMode) && !dev.privateDnsHost.isEmpty()
-                ? dev.privateDnsHost : "Automático";
-        tvCurrentDns.setText("Atual: " + dnsLabel);
+                ? dev.privateDnsHost : getString(R.string.dns_auto);
+        tvCurrentDns.setText(getString(R.string.dns_current_format, dnsLabel));
+        tvCompatReadback.setText(compatSummary.isEmpty()
+                ? getString(R.string.compat_empty)
+                : compatSummary);
 
-        // Aba Limpeza (RAM)
+        // Aba Limpeza
+        String ramNote = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                ? " (No Android 14+, use Shizuku ou Assistência Samsung para encerrar apps externos)"
+                : "";
         tvCleanRamDetail.setText("Livre agora: " + SamsungDeviceInspector.formatBytes(snap.availableRamBytes)
                 + " de " + SamsungDeviceInspector.formatBytes(snap.totalRamBytes)
-                + " (" + snap.ramUsedPercent + "% em uso).");
+                + " (" + snap.ramUsedPercent + "% em uso)." + ramNote);
+        tvShizukuStatus.setText(shizukuStatus);
 
         // Aba Relatório
         renderPermissionsList(perms);
         renderHardwareSpecs(snap, dev);
-        renderHistoryList();
+        tvVersionUpdateInfo.setText(getString(R.string.update_desc_format,
+                BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
+
+        tvHistoryEmpty.setVisibility(history.isEmpty() ? View.VISIBLE : View.GONE);
+        historyAdapter.submit(history);
+    }
+
+    private void renderBankLauncherChips(@NonNull List<BankingAppCatalog.InstalledBankApp> banks) {
+        containerBankApps.removeAllViews();
+        if (banks.isEmpty()) {
+            tvBankAppsEmpty.setVisibility(View.VISIBLE);
+            return;
+        }
+        tvBankAppsEmpty.setVisibility(View.GONE);
+        int marginEndPx = Math.round(8 * getResources().getDisplayMetrics().density);
+        for (BankingAppCatalog.InstalledBankApp bank : banks) {
+            MaterialButton chip = new MaterialButton(this);
+            chip.setText(bank.displayName);
+            chip.setAllCaps(false);
+            chip.setTextSize(12.5f);
+            chip.setCornerRadius(Math.round(14 * getResources().getDisplayMetrics().density));
+            chip.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(this, R.color.bg_surface_tinted)));
+            chip.setTextColor(ContextCompat.getColor(this, R.color.brand_primary));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(marginEndPx);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> launchBankSafely(bank));
+            containerBankApps.addView(chip);
+        }
+    }
+
+    private void launchBankSafely(@NonNull BankingAppCatalog.InstalledBankApp bank) {
+        SamsungDevController.DevConfig cfg = SamsungDevController.loadConfig(this);
+        if (SamsungDevController.hasWriteSecureSettings(this)) {
+            SamsungDevController.ToggleResult res = SamsungDevController.disableForBankingMode(this);
+            OptiiNotificationHelper.cancelDevActiveReminder(this);
+            OptiiNotificationHelper.syncExternalSurfaces(this);
+            if (res.success && cfg.bankTimerMinutes > 0) {
+                BankingReminderReceiver.scheduleInexact(this, cfg.bankTimerMinutes);
+            }
+        }
+        Intent launch = getPackageManager().getLaunchIntentForPackage(bank.packageName);
+        if (launch != null) {
+            toast("Modo Banco ativado · Abrindo " + bank.displayName + "...");
+            safeStartActivity(launch);
+        } else {
+            toast("Não foi possível abrir " + bank.displayName + ".");
+        }
+        refreshAllStateAsync();
+    }
+
+    private void selectBankReturnTimer(int minutes) {
+        SamsungDevController.DevConfig prev = SamsungDevController.loadConfig(this);
+        SamsungDevController.saveConfig(this, new SamsungDevController.DevConfig(
+                prev.targetAnimScale, prev.disableUsbAdbOnBanking, prev.disableWifiAdbOnBanking,
+                prev.revertDnsOnBanking, prev.restoreAnimOnBanking,
+                prev.enableCachedFreezer, prev.enableWifiThrottle, prev.disableMobileAlwaysOn,
+                prev.enableSamsungCpuBoost, prev.privateDnsPreset, prev.activeProfile, minutes
+        ));
+        highlightBankTimer(minutes);
+        toast(minutes == 0
+                ? "Lembrete de retorno desligado."
+                : "Lembrete agendado para " + minutes + " min após abrir banco.");
+    }
+
+    private void highlightBankTimer(int minutes) {
+        styleSelectedButton(btnTimerOff, minutes == 0);
+        styleSelectedButton(btnTimer5, minutes == 5);
+        styleSelectedButton(btnTimer10, minutes == 10);
+        styleSelectedButton(btnTimer15, minutes == 15);
+    }
+
+    private void highlightProfileButtons(@NonNull SamsungDevController.OneUiProfile active) {
+        styleSelectedButton(btnProfileBalanced, active == SamsungDevController.OneUiProfile.BALANCED);
+        styleSelectedButton(btnProfileUltra, active == SamsungDevController.OneUiProfile.ULTRA_FLUID);
+        styleSelectedButton(btnProfileBattery, active == SamsungDevController.OneUiProfile.BATTERY_COOL);
+        styleSelectedButton(btnProfileBanking, active == SamsungDevController.OneUiProfile.BANKING_SHIELD);
+    }
+
+    private void highlightAnimationButtons(float scale) {
+        styleSelectedButton(btnAnim00, scale <= 0.05f);
+        styleSelectedButton(btnAnim05, scale > 0.05f && scale <= 0.6f);
+        styleSelectedButton(btnAnim10, scale > 0.6f);
+    }
+
+    private void highlightDnsButtons(@NonNull String mode, @NonNull String host) {
+        boolean isHost = "hostname".equalsIgnoreCase(mode);
+        styleSelectedButton(btnDnsAuto, !isHost);
+        styleSelectedButton(btnDnsCloudflare, isHost && SamsungDevController.DNS_CLOUDFLARE.equalsIgnoreCase(host));
+        styleSelectedButton(btnDnsAdguard, isHost && SamsungDevController.DNS_ADGUARD.equalsIgnoreCase(host));
+    }
+
+    private void styleSelectedButton(@NonNull MaterialButton btn, boolean selected) {
+        if (selected) {
+            btn.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(this, R.color.brand_pill_bg)));
+            btn.setTextColor(ContextCompat.getColor(this, R.color.brand_primary));
+            btn.setStrokeColor(ColorStateList.valueOf(ContextCompat.getColor(this, R.color.brand_primary)));
+        } else {
+            btn.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(this, android.R.color.transparent)));
+            btn.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            btn.setStrokeColor(ColorStateList.valueOf(ContextCompat.getColor(this, R.color.border_hairline)));
+        }
     }
 
     private void toggleSamsungDevModeSmart() {
@@ -406,52 +802,87 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void applyOneUiProfile(@NonNull SamsungDevController.OneUiProfile profile) {
+        SamsungDevController.ToggleResult res = SamsungDevController.applyProfile(this, profile);
+        if (res.needsPermission) {
+            openAutonomousSetupSheet();
+            return;
+        }
+        loadDevProfileSwitches();
+        if (profile == SamsungDevController.OneUiProfile.BANKING_SHIELD) {
+            OptiiNotificationHelper.cancelDevActiveReminder(this);
+        } else if (res.success) {
+            OptiiNotificationHelper.showDevActiveReminder(this);
+        }
+        toast(res.summary);
+        refreshAllStateAsync();
+        OptiiNotificationHelper.syncExternalSurfaces(this);
+    }
+
     private void executeEnableTurboDev() {
         SamsungDevController.ToggleResult res = SamsungDevController.enableTurboDevMode(this);
-        if (res.success) {
-            OptiiNotificationHelper.showDevActiveReminder(this);
-            toast(res.summary);
-            refreshAllState();
-            requestTileSync();
-        } else if (res.needsPermission) {
-            showAutonomousSetupSheet();
-        } else {
-            toast(res.summary);
+        if (res.needsPermission) {
+            openAutonomousSetupSheet();
+            return;
         }
+        if (res.success) {
+            BankingReminderReceiver.cancel(this);
+            OptiiNotificationHelper.showDevActiveReminder(this);
+        }
+        toast(res.summary);
+        refreshAllStateAsync();
+        OptiiNotificationHelper.syncExternalSurfaces(this);
     }
 
     private void executeDisableForBanking() {
+        boolean shizukuWasAlive = ShizukuBridge.isBinderReady();
+        SamsungDevController.DevConfig cfg = SamsungDevController.loadConfig(this);
         SamsungDevController.ToggleResult res = SamsungDevController.disableForBankingMode(this);
-        if (res.success) {
-            OptiiNotificationHelper.cancelDevActiveReminder(this);
-            toast(res.summary);
-            refreshAllState();
-            requestTileSync();
-        } else if (res.needsPermission) {
-            showAutonomousSetupSheet();
+        if (res.needsPermission) {
+            openAutonomousSetupSheet();
+            return;
+        }
+        OptiiNotificationHelper.cancelDevActiveReminder(this);
+        if (shizukuWasAlive && cfg.disableWifiAdbOnBanking) {
+            toast("Modo Banco ativo (Depuração Wi-Fi desligada; Shizuku pausado).");
         } else {
             toast(res.summary);
         }
+        refreshAllStateAsync();
+        OptiiNotificationHelper.syncExternalSurfaces(this);
+    }
+
+    private void executeCoolingMode() {
+        SamsungDevController.ToggleResult res = SamsungDevController.applyCoolingMode(this);
+        if (res.needsPermission) {
+            openAutonomousSetupSheet();
+            return;
+        }
+        toast(res.summary);
+        refreshAllStateAsync();
     }
 
     private void executeRestoreDefaults() {
         SamsungDevController.ToggleResult res = SamsungDevController.restoreOriginalBackup(this);
         if (res.needsPermission) {
-            showAutonomousSetupSheet();
+            openAutonomousSetupSheet();
             return;
         }
         OptiiNotificationHelper.cancelDevActiveReminder(this);
+        BankingReminderReceiver.cancel(this);
         toast(res.summary);
-        refreshAllState();
-        requestTileSync();
+        refreshAllStateAsync();
+        OptiiNotificationHelper.syncExternalSurfaces(this);
     }
 
     private void selectAnimationScale(float scale) {
         SamsungDevController.DevConfig prev = SamsungDevController.loadConfig(this);
         SamsungDevController.saveConfig(this, new SamsungDevController.DevConfig(
-                scale, prev.disableAdbOnBanking, prev.restoreAnimOnBanking,
+                scale, prev.disableUsbAdbOnBanking, prev.disableWifiAdbOnBanking,
+                prev.revertDnsOnBanking, prev.restoreAnimOnBanking,
                 prev.enableCachedFreezer, prev.enableWifiThrottle,
-                prev.disableMobileAlwaysOn, prev.enableSamsungCpuBoost, prev.privateDnsPreset
+                prev.disableMobileAlwaysOn, prev.enableSamsungCpuBoost,
+                prev.privateDnsPreset, prev.activeProfile, prev.bankTimerMinutes
         ));
         if (SamsungDevController.hasWriteSecureSettings(this)) {
             SamsungDevController.applySingleAnimationScale(this, scale);
@@ -459,15 +890,17 @@ public class MainActivity extends AppCompatActivity {
         } else {
             toast("Escala " + SamsungDevController.formatScale(scale) + " salva no perfil.");
         }
-        refreshAllState();
+        refreshAllStateAsync();
     }
 
     private void selectDnsPreset(@NonNull String preset) {
         SamsungDevController.DevConfig prev = SamsungDevController.loadConfig(this);
         SamsungDevController.saveConfig(this, new SamsungDevController.DevConfig(
-                prev.targetAnimScale, prev.disableAdbOnBanking, prev.restoreAnimOnBanking,
+                prev.targetAnimScale, prev.disableUsbAdbOnBanking, prev.disableWifiAdbOnBanking,
+                prev.revertDnsOnBanking, prev.restoreAnimOnBanking,
                 prev.enableCachedFreezer, prev.enableWifiThrottle,
-                prev.disableMobileAlwaysOn, prev.enableSamsungCpuBoost, preset
+                prev.disableMobileAlwaysOn, prev.enableSamsungCpuBoost,
+                preset, prev.activeProfile, prev.bankTimerMinutes
         ));
         if (SamsungDevController.hasWriteSecureSettings(this)) {
             SamsungDevController.applyPrivateDnsPreset(this, preset);
@@ -475,199 +908,301 @@ public class MainActivity extends AppCompatActivity {
         } else {
             toast("DNS salvo no perfil (requer WRITE_SECURE_SETTINGS para aplicar).");
         }
-        refreshAllState();
+        refreshAllStateAsync();
     }
 
     private void launchSamsungDevUnlockAssistant() {
         SamsungDevController.DevState state = SamsungDevController.readState(this);
         if (state.devOptionsEnabled) {
-            try {
-                startActivity(PermissionAuditor.buildDeveloperOptionsIntent());
-            } catch (Throwable t) {
-                toast("Não foi possível abrir Opções do desenvolvedor.");
-            }
+            safeStartActivity(PermissionAuditor.buildDeveloperOptionsIntent());
             return;
         }
         toast("Em Sobre o telefone -> Informações do software, toque 7x em Número de compilação.");
-        try {
-            startActivity(PermissionAuditor.buildAboutPhoneIntent());
-        } catch (Throwable t) {
-            toast("Abra Configurações -> Sobre o telefone.");
-        }
+        safeStartActivity(PermissionAuditor.buildAboutPhoneIntent());
     }
 
     private void runFullOneClickOptimization() {
-        if (optimizationRunning) {
+        if (optimizationRunning || executor.isShutdown()) {
             return;
         }
         optimizationRunning = true;
         btnOneClickOptimize.setEnabled(false);
-        btnOneClickOptimize.setText("Otimizando Samsung...");
+        btnOneClickOptimize.setText(R.string.btn_optimizing);
         tvOptimizeLog.setVisibility(View.VISIBLE);
-        tvOptimizeLog.setText("1/3 Varrendo temporários seguros (protegendo .apk e arquivos pessoais)...");
+        tvOptimizeLog.setText("1/3 Varrendo temporários seguros e pastas SAF (protegendo .apk)...");
 
         executor.execute(() -> {
-            SafeStorageCleaner.ScanReport scan = SafeStorageCleaner.scan(getApplicationContext());
-            SafeStorageCleaner.CleanResult clean = SafeStorageCleaner.clean(getApplicationContext(), scan);
+            Context appCtx = getApplicationContext();
+            SafeStorageCleaner.ScanReport scan = SafeStorageCleaner.scan(appCtx);
+            SafeStorageCleaner.CleanResult clean = SafeStorageCleaner.clean(appCtx, scan);
 
-            mainHandler.post(() -> tvOptimizeLog.setText(
-                    "2/3 Liberando memória RAM de processos ociosos em segundo plano..."));
+            mainHandler.post(() -> {
+                if (isUiAlive()) {
+                    tvOptimizeLog.setText("2/3 Otimizando memória / caches...");
+                }
+            });
 
-            BackgroundAppManager.RamCleanResult ram = BackgroundAppManager.trimBackgroundRam(getApplicationContext());
-            SamsungDevController.DevState devAfter = SamsungDevController.readState(getApplicationContext());
+            long ramFreed = 0L;
+            String extraNote = "";
+            if (ShizukuBridge.isReadyForPowerUser()) {
+                ShizukuBridge.ShellResult trimRes = ShizukuBridge.trimGlobalCaches(appCtx);
+                ShizukuBridge.ShellResult stopRes = ShizukuBridge.forceStopIdleUserApps(appCtx);
+                extraNote = " · Shizuku: " + (trimRes.success ? "cache global limpo" : "cache ok")
+                        + " / " + stopRes.message;
+            } else {
+                BackgroundAppManager.RamCleanResult ram = BackgroundAppManager.trimBackgroundRam(appCtx);
+                ramFreed = ram.getNetRamFreedBytes();
+                if (ram.restrictedByAndroid14Plus) {
+                    extraNote = " · Android 14+: ative Shizuku opcional para force-stop/cache global.";
+                }
+            }
 
-            OptimizationHistoryStore.append(getApplicationContext(), new OptimizationHistoryStore.SessionEntry(
+            SamsungDevController.DevState devAfter = SamsungDevController.readState(appCtx);
+            OptimizationHistoryStore.append(appCtx, new OptimizationHistoryStore.SessionEntry(
                     System.currentTimeMillis(),
                     "Otimização Completa 1-Clique",
                     clean.bytesFreed,
-                    ram.getNetRamFreedBytes(),
+                    ramFreed,
                     clean.filesDeleted + clean.emptyDirsDeleted,
                     devAfter.isBankingSafe()
             ));
 
+            final long finalRamFreed = ramFreed;
+            final String finalExtra = extraNote;
             mainHandler.post(() -> {
+                if (!isUiAlive()) return;
                 optimizationRunning = false;
                 btnOneClickOptimize.setEnabled(true);
-                btnOneClickOptimize.setText("Otimizar aparelho agora (1 clique)");
+                btnOneClickOptimize.setText(R.string.btn_optimize_now);
                 tvOptimizeLog.setText(String.format(Locale.getDefault(),
-                        "Concluído · Espaço limpo: %s (%d itens) · RAM liberada: +%s · %d arquivos .apk preservados.",
+                        "Concluído · Espaço limpo: %s (%d itens) · RAM: +%s · %d .apk preservados%s",
                         SamsungDeviceInspector.formatBytes(clean.bytesFreed),
                         clean.filesDeleted + clean.emptyDirsDeleted,
-                        SamsungDeviceInspector.formatBytes(ram.getNetRamFreedBytes()),
-                        clean.protectedApkPreserved));
-                refreshAllState();
+                        SamsungDeviceInspector.formatBytes(finalRamFreed),
+                        clean.protectedApkPreserved,
+                        finalExtra));
+                refreshAllStateAsync();
             });
         });
     }
 
-    private void runStorageScanAsync() {
+    private void runStorageScanAsync(boolean openPreviewAfter) {
+        if (executor.isShutdown()) return;
         tvCleanScanTotal.setText("Varrendo...");
         executor.execute(() -> {
             SafeStorageCleaner.ScanReport report = SafeStorageCleaner.scan(getApplicationContext());
             lastScanReport = report;
             mainHandler.post(() -> {
+                if (!isUiAlive()) return;
                 tvCleanScanTotal.setText(SamsungDeviceInspector.formatBytes(report.getTotalReclaimableBytes())
                         + " recuperáveis");
-                String accessNote = report.hadFullStorageAccess
-                        ? "Varredura completa ativa."
-                        : "Cache interno verificado (use 'Assistência Samsung' abaixo para limpeza do sistema One UI).";
                 tvCleanScanBreakdown.setText(String.format(Locale.getDefault(),
-                        "Cache interno: %s · Temporários: %s · Miniaturas: %s · Pastas vazias: %d\n"
-                                + "Escudo: %d arquivos .apk detectados e 100%% preservados. %s",
+                        "Cache interno: %s · SAF (%d pastas): %s · Legado: %s · Pastas vazias: %d\n"
+                                + "Escudo: %d arquivos .apk detectados e 100%% preservados.",
                         SamsungDeviceInspector.formatBytes(report.appCacheBytes),
+                        report.safFoldersAuthorized,
+                        SamsungDeviceInspector.formatBytes(report.safBytes),
                         SamsungDeviceInspector.formatBytes(report.tempFilesBytes),
-                        SamsungDeviceInspector.formatBytes(report.thumbnailsBytes),
                         report.emptyDirsCount,
-                        report.protectedApkSkippedCount,
-                        accessNote));
+                        report.protectedApkSkippedCount));
+                if (openPreviewAfter) {
+                    OptiiDialogs.showCleanPreviewDialog(this, report, () -> executeSafeCleanAsync(report));
+                }
             });
         });
     }
 
-    private void runSafeCleanAsync() {
+    private void runSafeCleanWithPreview() {
+        if (lastScanReport != null) {
+            OptiiDialogs.showCleanPreviewDialog(this, lastScanReport, () -> executeSafeCleanAsync(lastScanReport));
+        } else {
+            runStorageScanAsync(true);
+        }
+    }
+
+    private void executeSafeCleanAsync(@NonNull SafeStorageCleaner.ScanReport report) {
+        if (executor.isShutdown()) return;
         tvCleanScanTotal.setText("Limpando com segurança...");
         executor.execute(() -> {
-            SafeStorageCleaner.ScanReport scan = lastScanReport != null
-                    ? lastScanReport
-                    : SafeStorageCleaner.scan(getApplicationContext());
-            SafeStorageCleaner.CleanResult res = SafeStorageCleaner.clean(getApplicationContext(), scan);
+            Context appCtx = getApplicationContext();
+            SafeStorageCleaner.CleanResult res = SafeStorageCleaner.clean(appCtx, report);
             lastScanReport = null;
-
-            SamsungDevController.DevState dev = SamsungDevController.readState(getApplicationContext());
-            OptimizationHistoryStore.append(getApplicationContext(), new OptimizationHistoryStore.SessionEntry(
+            SamsungDevController.DevState dev = SamsungDevController.readState(appCtx);
+            OptimizationHistoryStore.append(appCtx, new OptimizationHistoryStore.SessionEntry(
                     System.currentTimeMillis(),
-                    "Limpeza Segura de Armazenamento",
+                    "Limpeza Segura + SAF",
                     res.bytesFreed,
                     0L,
                     res.filesDeleted + res.emptyDirsDeleted,
                     dev.isBankingSafe()
             ));
-
             mainHandler.post(() -> {
+                if (!isUiAlive()) return;
                 tvCleanScanTotal.setText("Liberado: " + SamsungDeviceInspector.formatBytes(res.bytesFreed));
                 tvCleanScanBreakdown.setText(String.format(Locale.getDefault(),
                         "%d arquivos temporários e %d pastas vazias removidos. %d arquivos .apk e todos os dados pessoais preservados.",
                         res.filesDeleted, res.emptyDirsDeleted, res.protectedApkPreserved));
-                refreshAllState();
+                refreshAllStateAsync();
             });
         });
     }
 
     private void runRamTrimAsync() {
+        if (executor.isShutdown()) return;
         executor.execute(() -> {
-            BackgroundAppManager.RamCleanResult res = BackgroundAppManager.trimBackgroundRam(getApplicationContext());
-            SamsungDevController.DevState dev = SamsungDevController.readState(getApplicationContext());
-            OptimizationHistoryStore.append(getApplicationContext(), new OptimizationHistoryStore.SessionEntry(
-                    System.currentTimeMillis(),
-                    "Liberação de RAM em 2º Plano",
-                    0L,
-                    res.getNetRamFreedBytes(),
-                    res.packagesSignaled,
-                    dev.isBankingSafe()
-            ));
+            Context appCtx = getApplicationContext();
+            if (ShizukuBridge.isReadyForPowerUser()) {
+                ShizukuBridge.ShellResult res = ShizukuBridge.forceStopIdleUserApps(appCtx);
+                mainHandler.post(() -> {
+                    if (!isUiAlive()) return;
+                    toast(res.message);
+                    refreshAllStateAsync();
+                });
+                return;
+            }
+            BackgroundAppManager.RamCleanResult res = BackgroundAppManager.trimBackgroundRam(appCtx);
             mainHandler.post(() -> {
-                toast("RAM liberada: +" + SamsungDeviceInspector.formatBytes(res.getNetRamFreedBytes())
-                        + " (" + res.packagesSignaled + " apps sinalizados)");
-                refreshAllState();
+                if (!isUiAlive()) return;
+                if (res.restrictedByAndroid14Plus) {
+                    toast("Android 14+ bloqueia encerrar outros apps sem Shizuku. Abrindo Assistência Samsung...");
+                    openSamsungDeviceCare();
+                } else {
+                    toast("RAM liberada: +" + SamsungDeviceInspector.formatBytes(res.getNetRamFreedBytes())
+                            + " (" + res.packagesSignaled + " apps encerrados)");
+                    refreshAllStateAsync();
+                }
+            });
+        });
+    }
+
+    private void connectShizuku() {
+        if (ShizukuBridge.isReadyForPowerUser()) {
+            toast("Shizuku já está conectado e autorizado.");
+            return;
+        }
+        if (ShizukuBridge.isBinderReady()) {
+            ShizukuBridge.requestPermission();
+            return;
+        }
+        if (ShizukuBridge.isShizukuInstalled(this)) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+            if (launch != null) {
+                toast("Inicie o Shizuku via Depuração por Wi-Fi e volte para o OptiiPhone.");
+                safeStartActivity(launch);
+                return;
+            }
+        }
+        openAutonomousSetupSheet();
+    }
+
+    private void runShizukuTrimCaches() {
+        runShizukuAction("Limpando cache global (pm trim-caches)...", () -> {
+            long before = SamsungDeviceInspector.readFreeStorageBytesOnly();
+            ShizukuBridge.ShellResult r = ShizukuBridge.trimGlobalCaches(getApplicationContext());
+            long after = SamsungDeviceInspector.readFreeStorageBytesOnly();
+            long gained = Math.max(0L, after - before);
+            if (r.success) {
+                SamsungDevController.DevState dev = SamsungDevController.readState(getApplicationContext());
+                OptimizationHistoryStore.append(getApplicationContext(), new OptimizationHistoryStore.SessionEntry(
+                        System.currentTimeMillis(), "Shizuku · Cache Global", gained, 0L, 1, dev.isBankingSafe()));
+                return "Cache global limpo! Espaço recuperado: +" + SamsungDeviceInspector.formatBytes(gained);
+            }
+            return r.message;
+        });
+    }
+
+    private void runShizukuArtBoost() {
+        runShizukuAction("Compilando perfis ART (estilo Galaxy App Booster)... pode levar ~1 min.", () -> {
+            ShizukuBridge.ShellResult r = ShizukuBridge.runArtSpeedProfile(getApplicationContext(), null);
+            return r.success ? "Otimização ART (speed-profile) concluída!" : r.message;
+        });
+    }
+
+    private void runShizukuForceStop() {
+        runShizukuAction("Executando am force-stop seguro em apps ociosos...", () -> {
+            ShizukuBridge.ShellResult r = ShizukuBridge.forceStopIdleUserApps(getApplicationContext());
+            return r.message;
+        });
+    }
+
+    private void openBloatwareFreezerDialog() {
+        if (!ShizukuBridge.isReadyForPowerUser()) {
+            toast("Autorize o Shizuku primeiro para congelar/reativar bloatware Samsung.");
+            connectShizuku();
+            return;
+        }
+        OptiiDialogs.showBloatwareFreezerDialog(this, new OptiiDialogs.BloatwareCallbacks() {
+            @Override
+            public void onFreezePackage(@NonNull com.optiiphone.app.core.BloatwareCatalog.Entry entry) {
+                runShizukuAction("Congelando " + entry.title + "...", () -> {
+                    ShizukuBridge.ShellResult r = ShizukuBridge.freezeSafeBloatware(
+                            getApplicationContext(), entry.packageName);
+                    return r.success ? entry.title + " congelado (100% reversível)." : r.message;
+                });
+            }
+
+            @Override
+            public void onUnfreezeAll() {
+                runShizukuAction("Reativando todos os pacotes congelados pelo OptiiPhone...", () ->
+                        ShizukuBridge.unfreezeAllFrozenByOptii(getApplicationContext()).message);
+            }
+        });
+    }
+
+    private interface ShizukuSupplier {
+        String run();
+    }
+
+    private void runShizukuAction(@NonNull String progressText, @NonNull ShizukuSupplier task) {
+        if (!ShizukuBridge.isReadyForPowerUser()) {
+            toast("Autorize o Shizuku antes de executar comandos Power User.");
+            connectShizuku();
+            return;
+        }
+        if (shizukuTaskRunning || executor.isShutdown()) {
+            toast("Aguarde a tarefa atual do Shizuku terminar.");
+            return;
+        }
+        shizukuTaskRunning = true;
+        tvShizukuOutput.setVisibility(View.VISIBLE);
+        tvShizukuOutput.setText(progressText);
+        executor.execute(() -> {
+            String out = task.run();
+            mainHandler.post(() -> {
+                shizukuTaskRunning = false;
+                if (!isUiAlive()) return;
+                tvShizukuOutput.setText(out);
+                toast(out);
+                refreshAllStateAsync();
             });
         });
     }
 
     private void openSamsungDeviceCare() {
-        String[] samsungCarePackages = {
-                "com.samsung.android.lool",
-                "com.samsung.android.sm"
-        };
+        String[] samsungCarePackages = {"com.samsung.android.lool", "com.samsung.android.sm"};
         for (String pkg : samsungCarePackages) {
             Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
             if (launch != null) {
-                startActivity(launch);
+                safeStartActivity(launch);
                 return;
             }
         }
-        startActivity(new Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
+        safeStartActivity(new Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
     }
 
     private void loadAppAuditAsync() {
+        if (executor.isShutdown()) return;
         tvAppAuditSubtitle.setText("Analisando cache e apps instalados...");
         executor.execute(() -> {
-            List<BackgroundAppManager.AppStorageEntry> apps =
-                    BackgroundAppManager.auditApps(getApplicationContext(), 14);
-            boolean hasUsage = PermissionAuditor.hasUsageStatsPermission(getApplicationContext());
-
+            Context appCtx = getApplicationContext();
+            List<BackgroundAppManager.AppStorageEntry> apps = BackgroundAppManager.auditApps(appCtx, 20);
+            boolean hasUsage = PermissionAuditor.hasUsageStatsPermission(appCtx);
             mainHandler.post(() -> {
-                containerAppAuditList.removeAllViews();
-                if (!hasUsage) {
-                    tvAppAuditSubtitle.setText("Conceda 'Dados de Uso' na aba Relatório para medir o cache exato de cada app.");
-                } else {
-                    tvAppAuditSubtitle.setText("Ordenado por maior cache. Toque em 'Cache / Info' para limpar.");
-                }
-
-                LayoutInflater inflater = LayoutInflater.from(this);
-                for (BackgroundAppManager.AppStorageEntry app : apps) {
-                    View row = inflater.inflate(R.layout.item_app_audit_row, containerAppAuditList, false);
-                    TextView tvName = row.findViewById(R.id.tvAppName);
-                    TextView tvDetail = row.findViewById(R.id.tvAppDetail);
-                    MaterialButton btnClean = row.findViewById(R.id.btnAppCleanCache);
-
-                    String title = app.isBloatCandidate ? app.label + " · Redundante/Pré-instalado" : app.label;
-                    tvName.setText(title);
-                    if (hasUsage && app.totalBytes > 0) {
-                        tvDetail.setText("Cache: " + SamsungDeviceInspector.formatBytes(app.cacheBytes)
-                                + " · Total: " + SamsungDeviceInspector.formatBytes(app.totalBytes));
-                    } else {
-                        tvDetail.setText(app.packageName);
-                    }
-
-                    btnClean.setOnClickListener(v -> {
-                        try {
-                            startActivity(PermissionAuditor.buildAppDetailsIntent(this, app.packageName));
-                        } catch (Throwable t) {
-                            toast("Não foi possível abrir detalhes do app.");
-                        }
-                    });
-                    containerAppAuditList.addView(row);
-                }
+                if (!isUiAlive()) return;
+                tvAppAuditSubtitle.setText(hasUsage
+                        ? R.string.apps_subtitle_usage
+                        : R.string.apps_subtitle_no_usage);
+                appAuditAdapter.submit(apps, hasUsage);
             });
         });
     }
@@ -676,9 +1211,9 @@ public class MainActivity extends AppCompatActivity {
         containerPermissionsList.removeAllViews();
         addPermissionRow(
                 "Chave Autônoma (WRITE_SECURE_SETTINGS)",
-                "Liga/desliga o Modo Desenvolvedor Samsung e animações em 1 clique.",
+                "Liga/desliga Modo Desenvolvedor Samsung, animações e DNS em 1 clique.",
                 perms.writeSecureSettings,
-                this::showAutonomousSetupSheet
+                this::openAutonomousSetupSheet
         );
         addPermissionRow(
                 "Acesso a Dados de Uso",
@@ -687,8 +1222,8 @@ public class MainActivity extends AppCompatActivity {
                 () -> safeStartActivity(PermissionAuditor.buildUsageStatsIntent())
         );
         addPermissionRow(
-                "Notificações (Lembrete Modo Banco)",
-                "Mostra botão 1-toque na bandeja quando o Modo Dev estiver ligado.",
+                "Notificações (Modo Banco & Retorno)",
+                "Mostra botão 1-toque na bandeja e lembrete ao sair de apps bancários.",
                 perms.notificationsGranted,
                 () -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -711,10 +1246,10 @@ public class MainActivity extends AppCompatActivity {
         tvTitle.setText(title);
         tvDesc.setText(desc);
         if (granted) {
-            btn.setText("Ativa");
+            btn.setText(R.string.btn_perm_active);
             btn.setTextColor(ContextCompat.getColor(this, R.color.status_ok));
         } else {
-            btn.setText("Permitir");
+            btn.setText(R.string.btn_perm_grant);
         }
         btn.setOnClickListener(v -> onClick.run());
         containerPermissionsList.addView(row);
@@ -731,8 +1266,7 @@ public class MainActivity extends AppCompatActivity {
                         + "RAM: %s livres / %s (%d%% uso)\n"
                         + "Armazenamento: %s livres / %s (%d%% uso)\n"
                         + "Bateria: %d%% · %.1f °C · %d mV · %s\n"
-                        + "Térmico: %s\n"
-                        + "Modo Dev: %s · USB Debug: %s · Banco: %s",
+                        + "Térmico: %s · Prontidão Banco: %d/%d",
                 snap.getDeviceDisplayName(), snap.deviceCode,
                 snap.oneUiVersion, snap.androidVersion, snap.sdkInt,
                 snap.securityPatch,
@@ -743,93 +1277,64 @@ public class MainActivity extends AppCompatActivity {
                 SamsungDeviceInspector.formatBytes(snap.freeStorageBytes),
                 SamsungDeviceInspector.formatBytes(snap.totalStorageBytes),
                 snap.storageUsedPercent,
-                snap.batteryPercent, snap.batteryTempC, snap.batteryVoltageMv, snap.batteryHealth,
+                snap.batteryPercent, snap.batteryTempC, snap.batteryVoltageMv, snap.formatPowerSummary(),
                 snap.thermalStatusLabel,
-                dev.devOptionsEnabled ? "ATIVO" : "DESLIGADO",
-                dev.usbDebugEnabled ? "ATIVO" : "DESLIGADO",
-                dev.isBankingSafe() ? "SEGURO" : "BLOQUEIO POSSÍVEL"
+                dev.bankingAudit.passedCount, dev.bankingAudit.items.size()
         );
         tvHardwareSpecs.setText(text);
     }
 
-    private void renderHistoryList() {
-        containerHistoryList.removeAllViews();
-        List<OptimizationHistoryStore.SessionEntry> list = OptimizationHistoryStore.loadAll(this);
-        if (list.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("Nenhuma otimização executada ainda. Use o botão no Painel para gerar o primeiro registro.");
-            empty.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-            empty.setTextSize(12.5f);
-            containerHistoryList.addView(empty);
-            return;
-        }
-        SimpleDateFormat sdf = new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault());
-        int limit = Math.min(8, list.size());
-        for (int i = 0; i < limit; i++) {
-            OptimizationHistoryStore.SessionEntry e = list.get(i);
-            TextView tv = new TextView(this);
-            tv.setPadding(0, 10, 0, 10);
-            tv.setTextSize(12.5f);
-            tv.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-            tv.setText(String.format(Locale.getDefault(),
-                    "%s · %s\nEspaço: %s · RAM: +%s · %s",
-                    sdf.format(new Date(e.timestampMs)),
-                    e.actionTitle,
-                    SamsungDeviceInspector.formatBytes(e.bytesFreed),
-                    SamsungDeviceInspector.formatBytes(e.ramFreedBytes),
-                    e.bankingSafeAfter ? "Modo Banco OK" : "Modo Dev Ativo"));
-            containerHistoryList.addView(tv);
-        }
-    }
+    private void openAutonomousSetupSheet() {
+        OptiiDialogs.showAutonomousSetupSheet(this, new OptiiDialogs.SetupCallbacks() {
+            @Override
+            public void onCopyShortCommand(@NonNull String cmd) {
+                copyToClipboard("Comando Celular OptiiPhone", cmd);
+                toast("Comando curto copiado (cole no aShell / LADB)!");
+            }
 
-    private void showAutonomousSetupSheet() {
-        BottomSheetDialog dialog = new BottomSheetDialog(this);
-        View sheet = LayoutInflater.from(this).inflate(R.layout.dialog_autonomous_setup, null);
-        TextView tvShort = sheet.findViewById(R.id.tvDialogShortCmd);
-        TextView tvCmd = sheet.findViewById(R.id.tvDialogAdbCmd);
-        String shortCmd = SamsungDevController.getShortPmGrantCommand(this);
-        String adbCmd = SamsungDevController.getAdbGrantCommand(this);
-        tvShort.setText(shortCmd);
-        tvCmd.setText(adbCmd);
+            @Override
+            public void onCopyAdbCommand(@NonNull String cmd) {
+                copyToClipboard("Comando ADB OptiiPhone", cmd);
+                toast("Comando ADB copiado!");
+            }
 
-        sheet.findViewById(R.id.btnDialogCopyShort).setOnClickListener(v -> {
-            copyToClipboard("Comando Celular OptiiPhone", shortCmd);
-            toast("Comando curto copiado (cole no aShell / LADB)!");
+            @Override
+            public void onOpenAboutDev() {
+                launchSamsungDevUnlockAssistant();
+            }
         });
-        sheet.findViewById(R.id.btnDialogCopyAdb).setOnClickListener(v -> {
-            copyToClipboard("Comando ADB OptiiPhone", adbCmd);
-            toast("Comando ADB copiado!");
+    }
+
+    private void exportTechnicalReportAsync(boolean share) {
+        if (executor.isShutdown()) return;
+        executor.execute(() -> {
+            Context appCtx = getApplicationContext();
+            SamsungDevController.DevState dev = SamsungDevController.readState(appCtx);
+            SamsungDeviceInspector.Snapshot snap = SamsungDeviceInspector.inspect(appCtx, dev.isBankingSafe());
+            PermissionAuditor.Status perms = PermissionAuditor.audit(appCtx);
+            List<OptimizationHistoryStore.SessionEntry> history = OptimizationHistoryStore.loadAll(appCtx);
+            String report = OptimizationHistoryStore.buildTechnicalReport(
+                    snap, dev, perms, history, ShizukuBridge.isReadyForPowerUser());
+
+            mainHandler.post(() -> {
+                if (!isUiAlive()) return;
+                if (share) {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "Relatório Técnico OptiiPhone");
+                    send.putExtra(Intent.EXTRA_TEXT, report);
+                    startActivity(Intent.createChooser(send, "Exportar relatório técnico"));
+                } else {
+                    copyToClipboard("Relatório Técnico OptiiPhone", report);
+                    toast("Relatório técnico copiado para a área de transferência.");
+                }
+            });
         });
-        sheet.findViewById(R.id.btnDialogOpenAbout).setOnClickListener(v -> {
-            dialog.dismiss();
-            launchSamsungDevUnlockAssistant();
-        });
-
-        dialog.setContentView(sheet);
-        dialog.show();
     }
 
-    private void shareTechnicalReport() {
-        String report = buildCurrentReportString();
-        Intent share = new Intent(Intent.ACTION_SEND);
-        share.setType("text/plain");
-        share.putExtra(Intent.EXTRA_SUBJECT, "Relatório Técnico OptiiPhone");
-        share.putExtra(Intent.EXTRA_TEXT, report);
-        startActivity(Intent.createChooser(share, "Exportar relatório técnico"));
-    }
-
-    private void copyTechnicalReport() {
-        copyToClipboard("Relatório Técnico OptiiPhone", buildCurrentReportString());
-        toast("Relatório técnico copiado para a área de transferência.");
-    }
-
-    @NonNull
-    private String buildCurrentReportString() {
-        SamsungDevController.DevState dev = SamsungDevController.readState(this);
-        SamsungDeviceInspector.Snapshot snap = SamsungDeviceInspector.inspect(this, dev.isBankingSafe());
-        PermissionAuditor.Status perms = PermissionAuditor.audit(this);
-        List<OptimizationHistoryStore.SessionEntry> history = OptimizationHistoryStore.loadAll(this);
-        return OptimizationHistoryStore.buildTechnicalReport(snap, dev, perms, history);
+    private void openGithubReleasesPage() {
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_RELEASES_URL));
+        safeStartActivity(view);
     }
 
     private void copyToClipboard(@NonNull String label, @NonNull String text) {
@@ -843,14 +1348,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             startActivity(intent);
         } catch (Throwable t) {
-            toast("Tela de configuração indisponível neste aparelho.");
-        }
-    }
-
-    private void requestTileSync() {
-        try {
-            TileService.requestListeningState(this, new ComponentName(this, OptiiTileService.class));
-        } catch (Throwable ignored) {
+            toast(getString(R.string.toast_screen_unavailable));
         }
     }
 

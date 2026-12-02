@@ -4,44 +4,28 @@ import android.app.ActivityManager;
 import android.app.usage.StorageStats;
 import android.app.usage.StorageStatsManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.os.Build;
 import android.os.Process;
 import android.os.storage.StorageManager;
 
 import androidx.annotation.NonNull;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
- * Audita apps que consomem cache/armazenamento, identifica bloatware ou utilitários
- * redundantes comuns em aparelhos Samsung e executa liberação segura de processos em segundo plano.
+ * Audita aplicativos instalados (usando ACTION_MAIN + CATEGORY_LAUNCHER + catálogo seguro de bloatware,
+ * sem precisar de QUERY_ALL_PACKAGES) e executa gestão honesta de memória em Android 8–16.
  */
 public final class BackgroundAppManager {
-
-    private static final Set<String> KNOWN_SAMSUNG_BLOAT_OR_REDUNDANT = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "com.facebook.appmanager",
-            "com.facebook.services",
-            "com.facebook.system",
-            "com.samsung.sree",                        // Samsung Global Goals
-            "com.samsung.android.app.spage",           // Samsung Free / Daily
-            "com.samsung.android.arzone",              // AR Zone
-            "com.samsung.android.game.gamehome",       // Gaming Hub
-            "com.samsung.android.bixby.agent",         // Bixby Voice
-            "com.microsoft.skydrive",                  // OneDrive pré-instalado
-            "com.linkedin.android",                    // LinkedIn pré-instalado
-            "com.avast.android.mobilesecurity",        // Antivírus duplicado
-            "com.mcafee.vsm_android_sbm",              // McAfee redundante
-            "com.aura.oobe.samsung",                   // AppCloud / recomendador
-            "com.ironsrc.aura.tmo",                    // AppCloud
-            "com.dti.samsung"                          // Digital Turbine / recomendador
-    )));
 
     public static final class AppStorageEntry {
         public final String packageName;
@@ -71,11 +55,17 @@ public final class BackgroundAppManager {
         public final int packagesSignaled;
         public final long ramAvailBefore;
         public final long ramAvailAfter;
+        public final boolean restrictedByAndroid14Plus;
 
-        public RamCleanResult(int packagesSignaled, long ramAvailBefore, long ramAvailAfter) {
+        public RamCleanResult(
+                int packagesSignaled,
+                long ramAvailBefore,
+                long ramAvailAfter,
+                boolean restrictedByAndroid14Plus) {
             this.packagesSignaled = packagesSignaled;
             this.ramAvailBefore = ramAvailBefore;
             this.ramAvailAfter = ramAvailAfter;
+            this.restrictedByAndroid14Plus = restrictedByAndroid14Plus;
         }
 
         public long getNetRamFreedBytes() {
@@ -87,62 +77,56 @@ public final class BackgroundAppManager {
     }
 
     public static boolean isKnownBloatwarePackage(@NonNull String packageName) {
-        return KNOWN_SAMSUNG_BLOAT_OR_REDUNDANT.contains(packageName);
+        return BloatwareCatalog.findByPackage(packageName) != null;
     }
 
     /**
-     * Solicita o encerramento seguro de processos em segundo plano de apps de usuário
-     * não essenciais (preservando o próprio OptiiPhone e componentes críticos do sistema).
+     * Em Android 8–13 solicita encerramento de processos ociosos via ActivityManager.
+     * Em Android 14+ (API 34+), o sistema bloqueia killBackgroundProcesses para outros apps;
+     * retornamos restrictedByAndroid14Plus = true (zero efeito placebo) para orientar Shizuku ou Assistência Samsung.
      */
     @NonNull
     public static RamCleanResult trimBackgroundRam(@NonNull Context context) {
         ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         if (am == null) {
-            return new RamCleanResult(0, 0, 0);
+            return new RamCleanResult(0, 0, 0, Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE);
         }
 
         ActivityManager.MemoryInfo before = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(before);
 
-        PackageManager pm = context.getPackageManager();
-        List<ApplicationInfo> installed = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // Android 14+ restringe killBackgroundProcesses a processos do próprio app; não mascaramos com placebo.
+            return new RamCleanResult(0, before.availMem, before.availMem, true);
+        }
+
+        List<ApplicationInfo> targets = collectVisibleApps(context);
         String selfPkg = context.getPackageName();
         int signaled = 0;
 
-        for (ApplicationInfo app : installed) {
+        for (ApplicationInfo app : targets) {
             if (selfPkg.equals(app.packageName)) {
                 continue;
             }
-            boolean isSystem = (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
             boolean isPersistent = (app.flags & ApplicationInfo.FLAG_PERSISTENT) != 0;
             if (isPersistent) {
                 continue;
             }
-            if (!isSystem || KNOWN_SAMSUNG_BLOAT_OR_REDUNDANT.contains(app.packageName)) {
-                try {
-                    am.killBackgroundProcesses(app.packageName);
-                    signaled++;
-                } catch (Throwable ignored) {
-                }
+            try {
+                am.killBackgroundProcesses(app.packageName);
+                signaled++;
+            } catch (Throwable ignored) {
             }
-        }
-
-        Runtime.getRuntime().gc();
-        try {
-            Thread.sleep(220L);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
         }
 
         ActivityManager.MemoryInfo after = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(after);
-
-        return new RamCleanResult(signaled, before.availMem, after.availMem);
+        return new RamCleanResult(signaled, before.availMem, after.availMem, false);
     }
 
     /**
-     * Retorna os aplicativos ordenados por maior cache (ou total) quando PACKAGE_USAGE_STATS está ativo,
-     * mais os candidatos a bloatware/redundância Samsung encontrados no aparelho.
+     * Lista aplicativos do launcher + candidatos do catálogo seguro de bloatware Samsung
+     * com leitura de cache via StorageStatsManager quando PACKAGE_USAGE_STATS está concedido.
      */
     @NonNull
     public static List<AppStorageEntry> auditApps(@NonNull Context context, int maxItems) {
@@ -150,18 +134,16 @@ public final class BackgroundAppManager {
         StorageStatsManager ssm = (StorageStatsManager) context.getSystemService(Context.STORAGE_STATS_SERVICE);
         boolean hasUsage = PermissionAuditor.hasUsageStatsPermission(context);
 
-        List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+        List<ApplicationInfo> visible = collectVisibleApps(context);
         List<AppStorageEntry> result = new ArrayList<>();
         String selfPkg = context.getPackageName();
 
-        for (ApplicationInfo info : apps) {
+        for (ApplicationInfo info : visible) {
             if (selfPkg.equals(info.packageName)) {
                 continue;
             }
             boolean isSystem = (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-            boolean isBloat = KNOWN_SAMSUNG_BLOAT_OR_REDUNDANT.contains(info.packageName);
-
-            // Exibe apps instalados pelo usuário + candidatos de bloatware/redundância Samsung
+            boolean isBloat = isKnownBloatwarePackage(info.packageName);
             if (isSystem && !isBloat) {
                 continue;
             }
@@ -204,15 +186,33 @@ public final class BackgroundAppManager {
         return result;
     }
 
+    /**
+     * Coleta apps visíveis via intent LAUNCHER + pacotes explícitos do catálogo sem usar GET_META_DATA.
+     */
     @NonNull
-    public static List<AppStorageEntry> findBloatwareCandidates(@NonNull Context context) {
-        List<AppStorageEntry> all = auditApps(context, 200);
-        List<AppStorageEntry> bloat = new ArrayList<>();
-        for (AppStorageEntry entry : all) {
-            if (entry.isBloatCandidate) {
-                bloat.add(entry);
+    public static List<ApplicationInfo> collectVisibleApps(@NonNull Context context) {
+        PackageManager pm = context.getPackageManager();
+        Map<String, ApplicationInfo> byPkg = new LinkedHashMap<>();
+
+        Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
+        launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> resolved = pm.queryIntentActivities(launcherIntent, 0);
+        for (ResolveInfo ri : resolved) {
+            if (ri.activityInfo != null && ri.activityInfo.applicationInfo != null) {
+                ApplicationInfo ai = ri.activityInfo.applicationInfo;
+                byPkg.put(ai.packageName, ai);
             }
         }
-        return bloat;
+
+        for (BloatwareCatalog.Entry entry : BloatwareCatalog.allEntries()) {
+            if (!byPkg.containsKey(entry.packageName)) {
+                try {
+                    ApplicationInfo ai = pm.getApplicationInfo(entry.packageName, 0);
+                    byPkg.put(ai.packageName, ai);
+                } catch (PackageManager.NameNotFoundException ignored) {
+                }
+            }
+        }
+        return new ArrayList<>(byPkg.values());
     }
 }

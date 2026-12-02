@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shield_bank"
+        android:shortcutId="shortcut_bank_mode"
+        android:shortcutLongLabel="@string/shortcut_bank_long"
+        android:shortcutShortLabel="@string/shortcut_bank_short">
+        <intent
+            android:action="com.optiiphone.app.shortcut.BANK_MODE"
+            android:targetClass="com.optiiphone.app.ui.MainActivity"
+            android:targetPackage="com.optiiphone.app" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_dev_switch"
+        android:shortcutId="shortcut_turbo_mode"
+        android:shortcutLongLabel="@string/shortcut_turbo_long"
+        android:shortcutShortLabel="@string/shortcut_turbo_short">
+        <intent
+            android:action="com.optiiphone.app.shortcut.TURBO_MODE"
+            android:targetClass="com.optiiphone.app.ui.MainActivity"
+            android:targetPackage="com.optiiphone.app" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_gauge"
+        android:shortcutId="shortcut_optimize_now"
+        android:shortcutLongLabel="@string/shortcut_optimize_long"
+        android:shortcutShortLabel="@string/shortcut_optimize_short">
+        <intent
+            android:action="com.optiiphone.app.shortcut.OPTIMIZE_NOW"
+            android:targetClass="com.optiiphone.app.ui.MainActivity"
+            android:targetPackage="com.optiiphone.app" />
+    </shortcut>
+</shortcuts>

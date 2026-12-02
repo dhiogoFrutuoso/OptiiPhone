@@ -15,14 +15,15 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Persiste o histórico real de sessões de otimização e gera o Relatório Técnico
- * completo em Markdown/Texto pronto para compartilhamento.
+ * Persiste o histórico real de sessões de otimização com sincronização thread-safe
+ * e gera o Relatório Técnico completo em Markdown/Texto.
  */
 public final class OptimizationHistoryStore {
 
     private static final String PREFS_HISTORY = "optiiphone_history_prefs";
     private static final String KEY_ENTRIES = "history_entries_json";
-    private static final int MAX_ENTRIES = 20;
+    private static final int MAX_ENTRIES = 25;
+    private static final Object LOCK = new Object();
 
     public static final class SessionEntry {
         public final long timestampMs;
@@ -52,50 +53,54 @@ public final class OptimizationHistoryStore {
     }
 
     public static void append(@NonNull Context context, @NonNull SessionEntry entry) {
-        List<SessionEntry> list = loadAll(context);
-        list.add(0, entry);
-        while (list.size() > MAX_ENTRIES) {
-            list.remove(list.size() - 1);
-        }
-        JSONArray arr = new JSONArray();
-        for (SessionEntry e : list) {
-            try {
-                JSONObject obj = new JSONObject();
-                obj.put("ts", e.timestampMs);
-                obj.put("title", e.actionTitle);
-                obj.put("bytes", e.bytesFreed);
-                obj.put("ram", e.ramFreedBytes);
-                obj.put("items", e.itemsCleaned);
-                obj.put("bank", e.bankingSafeAfter);
-                arr.put(obj);
-            } catch (Throwable ignored) {
+        synchronized (LOCK) {
+            List<SessionEntry> list = loadAll(context);
+            list.add(0, entry);
+            while (list.size() > MAX_ENTRIES) {
+                list.remove(list.size() - 1);
             }
+            JSONArray arr = new JSONArray();
+            for (SessionEntry e : list) {
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("ts", e.timestampMs);
+                    obj.put("title", e.actionTitle);
+                    obj.put("bytes", e.bytesFreed);
+                    obj.put("ram", e.ramFreedBytes);
+                    obj.put("items", e.itemsCleaned);
+                    obj.put("bank", e.bankingSafeAfter);
+                    arr.put(obj);
+                } catch (Throwable ignored) {
+                }
+            }
+            SharedPreferences sp = context.getSharedPreferences(PREFS_HISTORY, Context.MODE_PRIVATE);
+            sp.edit().putString(KEY_ENTRIES, arr.toString()).apply();
         }
-        SharedPreferences sp = context.getSharedPreferences(PREFS_HISTORY, Context.MODE_PRIVATE);
-        sp.edit().putString(KEY_ENTRIES, arr.toString()).apply();
     }
 
     @NonNull
     public static List<SessionEntry> loadAll(@NonNull Context context) {
-        SharedPreferences sp = context.getSharedPreferences(PREFS_HISTORY, Context.MODE_PRIVATE);
-        String raw = sp.getString(KEY_ENTRIES, "[]");
-        List<SessionEntry> list = new ArrayList<>();
-        try {
-            JSONArray arr = new JSONArray(raw);
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-                list.add(new SessionEntry(
-                        obj.optLong("ts", 0L),
-                        obj.optString("title", "Otimização"),
-                        obj.optLong("bytes", 0L),
-                        obj.optLong("ram", 0L),
-                        obj.optInt("items", 0),
-                        obj.optBoolean("bank", true)
-                ));
+        synchronized (LOCK) {
+            SharedPreferences sp = context.getSharedPreferences(PREFS_HISTORY, Context.MODE_PRIVATE);
+            String raw = sp.getString(KEY_ENTRIES, "[]");
+            List<SessionEntry> list = new ArrayList<>();
+            try {
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject obj = arr.getJSONObject(i);
+                    list.add(new SessionEntry(
+                            obj.optLong("ts", 0L),
+                            obj.optString("title", "Otimização"),
+                            obj.optLong("bytes", 0L),
+                            obj.optLong("ram", 0L),
+                            obj.optInt("items", 0),
+                            obj.optBoolean("bank", true)
+                    ));
+                }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
+            return list;
         }
-        return list;
     }
 
     @NonNull
@@ -103,7 +108,8 @@ public final class OptimizationHistoryStore {
             @NonNull SamsungDeviceInspector.Snapshot snap,
             @NonNull SamsungDevController.DevState dev,
             @NonNull PermissionAuditor.Status perms,
-            @NonNull List<SessionEntry> history) {
+            @NonNull List<SessionEntry> history,
+            boolean shizukuReady) {
         SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault());
         String now = sdf.format(new Date());
 
@@ -124,42 +130,39 @@ public final class OptimizationHistoryStore {
         sb.append("- Armazenamento interno: ").append(SamsungDeviceInspector.formatBytes(snap.totalStorageBytes))
                 .append(" totais (").append(SamsungDeviceInspector.formatBytes(snap.freeStorageBytes))
                 .append(" livres · ").append(snap.storageUsedPercent).append("% em uso)\n");
-        sb.append("- Bateria e temperatura: ").append(snap.batteryPercent).append("% · ")
+        sb.append("- Bateria, energia e térmica: ").append(snap.batteryPercent).append("% · ")
                 .append(String.format(Locale.getDefault(), "%.1f °C", snap.batteryTempC))
-                .append(" · ").append(snap.batteryVoltageMv).append(" mV · Saúde: ")
-                .append(snap.batteryHealth).append(" · Térmico: ").append(snap.thermalStatusLabel).append("\n");
+                .append(" · ").append(snap.batteryVoltageMv).append(" mV · ")
+                .append(snap.formatPowerSummary())
+                .append(" · Térmico: ").append(snap.thermalStatusLabel).append("\n");
         sb.append("- Índice de Saúde: ").append(snap.healthScore).append("/100\n\n");
 
-        sb.append("## 2. Estado do Modo Desenvolvedor Samsung e Bancos\n");
-        sb.append("- Prontidão para bancos: ")
-                .append(dev.isBankingSafe() ? "SEGURO (Modo Dev desligado)" : "ATENÇÃO (Modo Dev ou Depuração ativos)")
-                .append("\n");
-        sb.append("- Opções do desenvolvedor: ").append(dev.devOptionsEnabled ? "Ativo" : "Desligado").append("\n");
-        sb.append("- Depuração USB / Wi-Fi: ")
-                .append(dev.usbDebugEnabled ? "USB Ativa" : "USB Desligada")
-                .append(" / ").append(dev.wirelessDebugEnabled ? "Wi-Fi Ativa" : "Wi-Fi Desligada").append("\n");
-        sb.append("- Escalas de animação: ")
-                .append(SamsungDevController.formatScale(dev.windowAnimScale)).append("\n");
+        sb.append("## 2. Prontidão Bancária (").append(dev.bankingAudit.passedCount)
+                .append("/").append(dev.bankingAudit.items.size()).append(") e Modo Dev\n");
+        for (SamsungDevController.BankingCheckItem item : dev.bankingAudit.items) {
+            sb.append("- ").append(item.passed ? "[OK] " : "[ATENÇÃO] ")
+                    .append(item.title).append(": ").append(item.detail).append("\n");
+        }
+        sb.append("- Escalas de animação: ").append(SamsungDevController.formatScale(dev.windowAnimScale)).append("\n");
         sb.append("- Congelador de apps em cache: ").append(dev.cachedAppsFreezerOn ? "Ativo" : "Padrão").append("\n");
         sb.append("- Limitação de varredura Wi-Fi: ").append(dev.wifiScanThrottleOn ? "Ativo" : "Desligado").append("\n");
         sb.append("- Dados móveis sempre ativos: ").append(dev.mobileDataAlwaysOn ? "Ativo" : "Desligado").append("\n");
-        sb.append("- Resposta aprimorada CPU Samsung: ").append(dev.samsungEnhancedCpuOn ? "Ativo" : "Padrão").append("\n");
-        sb.append("- DNS Privado: ").append(dev.privateDnsMode)
-                .append(dev.privateDnsHost.isEmpty() ? "" : " (" + dev.privateDnsHost + ")").append("\n\n");
+        sb.append("- CPU Samsung One UI: ").append(dev.samsungEnhancedCpuOn ? "Ativo" : "Padrão").append("\n\n");
 
-        sb.append("## 3. Permissões Autônomas (").append(perms.grantedCount()).append("/").append(perms.totalCount()).append(")\n");
-        sb.append("- WRITE_SECURE_SETTINGS (1-Clique Dev): ").append(perms.writeSecureSettings ? "Concedida" : "Pendente").append("\n");
-        sb.append("- Dados de Uso (Cache por app): ").append(perms.usageStatsAccess ? "Concedida" : "Pendente").append("\n");
-        sb.append("- Notificações (Lembrete Modo Banco): ").append(perms.notificationsGranted ? "Concedida" : "Pendente").append("\n\n");
+        sb.append("## 3. Permissões e Shizuku\n");
+        sb.append("- WRITE_SECURE_SETTINGS: ").append(perms.writeSecureSettings ? "Concedida" : "Pendente").append("\n");
+        sb.append("- Dados de Uso: ").append(perms.usageStatsAccess ? "Concedida" : "Pendente").append("\n");
+        sb.append("- Notificações: ").append(perms.notificationsGranted ? "Concedida" : "Pendente").append("\n");
+        sb.append("- Shizuku Power User: ").append(shizukuReady ? "Ativo e autorizado" : "Opcional / Inativo").append("\n\n");
 
         sb.append("## 4. Regras de Proteção Aplicadas\n");
-        sb.append("- Arquivos .apk, DCIM/Fotos, Downloads, Documentos, WhatsApp e sessões de navegador são 100% preservados.\n\n");
+        sb.append("- Arquivos .apk/.apks/.xapk, DCIM/Fotos, Downloads, Documentos, WhatsApp e Telegram são 100% preservados.\n\n");
 
         sb.append("## 5. Histórico Recente de Execuções\n");
         if (history.isEmpty()) {
             sb.append("- Nenhuma otimização registrada ainda.\n");
         } else {
-            int limit = Math.min(8, history.size());
+            int limit = Math.min(10, history.size());
             for (int i = 0; i < limit; i++) {
                 SessionEntry e = history.get(i);
                 sb.append("- [").append(sdf.format(new Date(e.timestampMs))).append("] ")

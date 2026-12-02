@@ -25,7 +25,7 @@
             android:layout_height="38dp"
             android:contentDescription="@string/app_name"
             android:scaleType="centerCrop"
-            android:src="@drawable/brand_logo_source"
+            android:src="@drawable/ic_brand_header"
             app:shapeAppearanceOverlay="@style/OptiiRoundedLogo" />
 
         <LinearLayout
@@ -51,7 +51,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Samsung One UI"
+                android:text="@string/header_device_default"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -66,45 +66,49 @@
             android:paddingTop="5dp"
             android:paddingEnd="11dp"
             android:paddingBottom="5dp"
-            android:text="Modo Banco"
+            android:text="@string/badge_bank_safe"
             android:textColor="@color/status_ok"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Conteúdo das 4 abas -->
-    <FrameLayout
+    <!-- Conteúdo com Pull-to-Refresh envolvendo as 4 abas -->
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeRefresh"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <include
-            android:id="@+id/tabOverview"
-            layout="@layout/section_overview" />
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
 
-        <include
-            android:id="@+id/tabDev"
-            layout="@layout/section_dev"
-            android:visibility="gone" />
+            <include
+                android:id="@+id/tabOverview"
+                layout="@layout/section_overview" />
 
-        <include
-            android:id="@+id/tabClean"
-            layout="@layout/section_clean"
-            android:visibility="gone" />
+            <include
+                android:id="@+id/tabDev"
+                layout="@layout/section_dev"
+                android:visibility="gone" />
 
-        <include
-            android:id="@+id/tabReport"
-            layout="@layout/section_report"
-            android:visibility="gone" />
-    </FrameLayout>
+            <include
+                android:id="@+id/tabClean"
+                layout="@layout/section_clean"
+                android:visibility="gone" />
 
-    <!-- Divisória hairline -->
+            <include
+                android:id="@+id/tabReport"
+                layout="@layout/section_report"
+                android:visibility="gone" />
+        </FrameLayout>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="@color/border_hairline" />
 
-    <!-- Navegação inferior -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"

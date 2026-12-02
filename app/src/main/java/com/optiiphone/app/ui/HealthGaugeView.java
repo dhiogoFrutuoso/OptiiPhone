@@ -10,13 +10,17 @@ import android.util.AttributeSet;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * Mostrador analógico-digital de precisão (240 graus) inspirado em instrumentos físicos,
- * harmonizando com o dial rotativo do logotipo OptiiPhone.
+ * Mostrador analógico-digital de precisão (240 graus) inspirado em instrumentos físicos.
+ * Livre de alocações em onDraw(), com ticks pré-calculados em onSizeChanged(),
+ * limpeza de animador em onDetachedFromWindow() e suporte seguro à escala 0,0x.
  */
 public class HealthGaugeView extends View {
+
+    private static final int TICK_COUNT = 13;
 
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -24,9 +28,18 @@ public class HealthGaugeView extends View {
     private final Paint scorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF arcBounds = new RectF();
+    private final float[] tickLines = new float[TICK_COUNT * 4];
+
+    private float density = 1f;
+    private float centerX = 0f;
+    private float centerY = 0f;
+    private float scoreBaselineY = 0f;
+    private float labelBaselineY = 0f;
 
     private float animatedScore = 0f;
     private int targetScore = 0;
+    private int lastDrawnScoreInt = -1;
+    private String cachedScoreText = "0";
     private String subtitle = "SAÚDE";
     private ValueAnimator animator;
 
@@ -46,7 +59,7 @@ public class HealthGaugeView extends View {
     }
 
     private void init() {
-        float density = getResources().getDisplayMetrics().density;
+        density = getResources().getDisplayMetrics().density;
 
         trackPaint.setStyle(Paint.Style.STROKE);
         trackPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -74,7 +87,36 @@ public class HealthGaugeView extends View {
         labelPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     }
 
-    public void setScore(int score, String label) {
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        float size = Math.min(w, h);
+        float pad = trackPaint.getStrokeWidth() + (6f * density);
+        float left = (w - size) / 2f + pad;
+        float top = (h - size) / 2f + pad;
+        arcBounds.set(left, top, left + size - 2f * pad, top + size - 2f * pad);
+
+        centerX = w / 2f;
+        centerY = h / 2f;
+        scoreBaselineY = centerY + (6f * density);
+        labelBaselineY = centerY + (23f * density);
+
+        float outerTickR = (arcBounds.width() / 2f) - (10f * density);
+        float innerTickR = outerTickR - (5f * density);
+        for (int i = 0; i < TICK_COUNT; i++) {
+            double deg = 150.0 + (240.0 * i / (TICK_COUNT - 1));
+            double rad = Math.toRadians(deg);
+            float cos = (float) Math.cos(rad);
+            float sin = (float) Math.sin(rad);
+            int idx = i * 4;
+            tickLines[idx] = centerX + cos * innerTickR;
+            tickLines[idx + 1] = centerY + sin * innerTickR;
+            tickLines[idx + 2] = centerX + cos * outerTickR;
+            tickLines[idx + 3] = centerY + sin * outerTickR;
+        }
+    }
+
+    public void setScore(int score, @Nullable String label) {
         int clamped = Math.max(0, Math.min(100, score));
         this.targetScore = clamped;
         if (label != null) {
@@ -88,11 +130,17 @@ public class HealthGaugeView extends View {
             progressPaint.setColor(0xFFF07368);
         }
 
-        if (animator != null) {
-            animator.cancel();
+        cancelAnimator();
+
+        // Respeita animações desligadas (0,0x) sem travar nem disparar frames ociosos
+        if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow()) {
+            animatedScore = clamped;
+            invalidate();
+            return;
         }
+
         animator = ValueAnimator.ofFloat(animatedScore, clamped);
-        animator.setDuration(620L);
+        animator.setDuration(520L);
         animator.setInterpolator(new DecelerateInterpolator(2.0f));
         animator.addUpdateListener(a -> {
             animatedScore = (float) a.getAnimatedValue();
@@ -102,42 +150,39 @@ public class HealthGaugeView extends View {
     }
 
     @Override
-    protected void onDraw(Canvas canvas) {
+    protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
-        float w = getWidth();
-        float h = getHeight();
-        float size = Math.min(w, h);
-        float pad = trackPaint.getStrokeWidth() + (6f * getResources().getDisplayMetrics().density);
-        float left = (w - size) / 2f + pad;
-        float top = (h - size) / 2f + pad;
-        arcBounds.set(left, top, left + size - 2f * pad, top + size - 2f * pad);
-
-        // Marcações sutis no perímetro interno do mostrador
-        float cx = w / 2f;
-        float cy = h / 2f;
-        float outerTickR = (arcBounds.width() / 2f) - (10f * getResources().getDisplayMetrics().density);
-        float innerTickR = outerTickR - (5f * getResources().getDisplayMetrics().density);
-        for (int i = 0; i <= 12; i++) {
-            double deg = 150.0 + (240.0 * i / 12.0);
-            double rad = Math.toRadians(deg);
-            float x1 = (float) (cx + Math.cos(rad) * innerTickR);
-            float y1 = (float) (cy + Math.sin(rad) * innerTickR);
-            float x2 = (float) (cx + Math.cos(rad) * outerTickR);
-            float y2 = (float) (cy + Math.sin(rad) * outerTickR);
-            canvas.drawLine(x1, y1, x2, y2, tickPaint);
+        if (arcBounds.width() <= 0f) {
+            return;
         }
 
-        // Arco base (240 graus)
+        canvas.drawLines(tickLines, tickPaint);
         canvas.drawArc(arcBounds, 150f, 240f, false, trackPaint);
 
-        // Arco de progresso animado
         float sweep = (animatedScore / 100f) * 240f;
         canvas.drawArc(arcBounds, 150f, sweep, false, progressPaint);
 
-        // Valor central e legenda
         int displayNum = Math.round(animatedScore);
-        canvas.drawText(String.valueOf(displayNum), cx, cy + (6f * getResources().getDisplayMetrics().density), scorePaint);
-        canvas.drawText(subtitle, cx, cy + (23f * getResources().getDisplayMetrics().density), labelPaint);
+        if (displayNum != lastDrawnScoreInt) {
+            lastDrawnScoreInt = displayNum;
+            cachedScoreText = Integer.toString(displayNum);
+        }
+        canvas.drawText(cachedScoreText, centerX, scoreBaselineY, scorePaint);
+        canvas.drawText(subtitle, centerX, labelBaselineY, labelPaint);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        cancelAnimator();
+        super.onDetachedFromWindow();
+    }
+
+    private void cancelAnimator() {
+        if (animator != null) {
+            animator.cancel();
+            animator.removeAllUpdateListeners();
+            animator = null;
+        }
     }
 
     public int getTargetScore() {

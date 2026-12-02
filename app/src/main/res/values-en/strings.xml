@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OptiiPhone</string>
+    <string name="tile_label">Optii Dev</string>
+    <string name="widget_label">OptiiPhone · Dev Switch</string>
+    <string name="tab_overview">Overview</string>
+    <string name="tab_dev">Samsung Dev</string>
+    <string name="tab_clean">Cleaner</string>
+    <string name="tab_report">Report</string>
+    <string name="badge_bank_safe">Banking Safe</string>
+    <string name="badge_dev_active">Dev Active</string>
+    <string name="badge_bank_blocked">Banking Alert</string>
+    <string name="gauge_label_health">HEALTH</string>
+    <string name="btn_optimize_now">Optimize device now (1 tap)</string>
+    <string name="btn_activate_turbo">Enable Dev Turbo</string>
+    <string name="btn_activate_bank">Enable Banking Mode</string>
+    <string name="btn_check_github">Check updates on GitHub</string>
+</resources>

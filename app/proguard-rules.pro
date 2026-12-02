@@ -1,3 +1,11 @@
 -keep class com.optiiphone.app.service.OptiiTileService { *; }
 -keep class com.optiiphone.app.service.OptiiNotificationHelper$QuickActionReceiver { *; }
+-keep class com.optiiphone.app.service.BankingReminderReceiver { *; }
+-keep class com.optiiphone.app.widget.OptiiWidgetProvider { *; }
+-keep class com.optiiphone.app.shizuku.OptiiShellUserService { *; }
+-keep class com.optiiphone.app.shizuku.IOptiiShellService { *; }
+-keep class com.optiiphone.app.shizuku.IOptiiShellService$** { *; }
+-keep class rikka.shizuku.** { *; }
+-keep interface rikka.shizuku.** { *; }
 -dontwarn android.os.SystemProperties
+-dontwarn rikka.shizuku.**

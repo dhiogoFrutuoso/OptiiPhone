@@ -42,7 +42,7 @@
         android:minHeight="36dp"
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
-        android:text="Cache / Info"
+        android:text="@string/btn_app_cache_info"
         android:textSize="11.5sp" />
 
 </LinearLayout>

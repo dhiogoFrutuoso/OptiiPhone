@@ -8,13 +8,13 @@ import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.widget.Toast;
 
+import com.optiiphone.app.R;
 import com.optiiphone.app.core.SamsungDevController;
 import com.optiiphone.app.ui.MainActivity;
+import com.optiiphone.app.widget.OptiiWidgetProvider;
 
 /**
- * Bloco do Painel Rápido Samsung (Quick Settings Tile).
- * Permite ligar/desligar o Modo Desenvolvedor Samsung e as otimizações com 1 toque
- * diretamente da barra de notificações antes de abrir um aplicativo de banco.
+ * Bloco do Painel Rápido Samsung (Quick Settings Tile) sincronizado com Widget e Notificação.
  */
 public class OptiiTileService extends TileService {
 
@@ -47,6 +47,7 @@ public class OptiiTileService extends TileService {
 
         Toast.makeText(this, result.summary, Toast.LENGTH_SHORT).show();
         syncTileVisual();
+        OptiiWidgetProvider.updateAllWidgets(this);
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
@@ -69,19 +70,19 @@ public class OptiiTileService extends TileService {
         SamsungDevController.DevState state = SamsungDevController.readState(this);
         if (!state.hasSecurePermission) {
             tile.setState(Tile.STATE_INACTIVE);
-            tile.setLabel("Optii Dev");
+            tile.setLabel(getString(R.string.tile_label));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.setSubtitle("Configurar");
             }
         } else if (state.isBankingSafe()) {
             tile.setState(Tile.STATE_INACTIVE);
-            tile.setLabel("Modo Banco");
+            tile.setLabel(getString(R.string.badge_bank_safe));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.setSubtitle("Dev desligado");
             }
         } else {
             tile.setState(Tile.STATE_ACTIVE);
-            tile.setLabel("Dev Turbo");
+            tile.setLabel(getString(R.string.shortcut_turbo_short));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.setSubtitle("Toque p/ Banco");
             }

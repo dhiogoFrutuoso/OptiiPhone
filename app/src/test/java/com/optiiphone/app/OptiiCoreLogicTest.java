@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.optiiphone.app.core.BackgroundAppManager;
+import com.optiiphone.app.core.BankingAppCatalog;
+import com.optiiphone.app.core.BloatwareCatalog;
 import com.optiiphone.app.core.SafeStorageCleaner;
 import com.optiiphone.app.core.SamsungDevController;
 import com.optiiphone.app.core.SamsungDeviceInspector;
@@ -15,18 +17,19 @@ public class OptiiCoreLogicTest {
 
     @Test
     public void apkAndPersonalFilesAreAlwaysProtected() {
-        assertTrue(SafeStorageCleaner.isApkFileName("OptiiPhone-1.0.0.apk"));
+        assertTrue(SafeStorageCleaner.isApkFileName("OptiiPhone-1.1.0.apk"));
         assertTrue(SafeStorageCleaner.isApkFileName("Freesic-1.4.0.APK"));
         assertTrue(SafeStorageCleaner.isApkFileName("bundle.apks"));
+        assertTrue(SafeStorageCleaner.isApkFileName("split.xapk"));
         assertTrue(SafeStorageCleaner.isProtectedFileName("app-release.apk"));
         assertTrue(SafeStorageCleaner.isProtectedFileName("foto_ferias.jpg"));
         assertTrue(SafeStorageCleaner.isProtectedFileName("comprovante.pdf"));
         assertTrue(SafeStorageCleaner.isProtectedFileName("chave.jks"));
 
-        // Nenhum arquivo protegido pode ser marcado como limpável
-        assertFalse(SafeStorageCleaner.isCleanableTempFileName("OptiiPhone-1.0.0.apk"));
+        assertFalse(SafeStorageCleaner.isCleanableTempFileName("OptiiPhone-1.1.0.apk"));
         assertFalse(SafeStorageCleaner.isCleanableTempFileName("backup.zip"));
         assertFalse(SafeStorageCleaner.isCleanableTempFileName("nota.txt"));
+        assertFalse(SafeStorageCleaner.isCleanableTempFileName("app.db"));
     }
 
     @Test
@@ -36,6 +39,7 @@ public class OptiiCoreLogicTest {
         assertTrue(SafeStorageCleaner.isProtectedTopLevelFolder("Downloads"));
         assertTrue(SafeStorageCleaner.isProtectedTopLevelFolder("Documents"));
         assertTrue(SafeStorageCleaner.isProtectedTopLevelFolder("WhatsApp"));
+        assertTrue(SafeStorageCleaner.isProtectedTopLevelFolder("Telegram"));
         assertTrue(SafeStorageCleaner.isProtectedTopLevelFolder("Pictures"));
         assertFalse(SafeStorageCleaner.isProtectedTopLevelFolder("temp_residual"));
     }
@@ -47,6 +51,7 @@ public class OptiiCoreLogicTest {
         assertTrue(SafeStorageCleaner.isCleanableTempFileName("cache_chunk.tmp"));
         assertTrue(SafeStorageCleaner.isCleanableTempFileName("old_state.bak"));
         assertTrue(SafeStorageCleaner.isCleanableTempFileName("Thumbs.db"));
+        assertTrue(SafeStorageCleaner.isCleanableTempFileName(".thumbdata4-123"));
     }
 
     @Test
@@ -59,10 +64,56 @@ public class OptiiCoreLogicTest {
     }
 
     @Test
+    public void fivePointBankingAuditDetectsAllTriggers() {
+        SamsungDevController.BankingAuditReport clean = SamsungDevController.evaluateBankingAudit(
+                false, false, false, true, "opportunistic", "");
+        assertTrue(clean.fullyReady);
+        assertFalse(clean.criticalBlocked);
+        assertEquals(5, clean.passedCount);
+
+        SamsungDevController.BankingAuditReport adguardOnly = SamsungDevController.evaluateBankingAudit(
+                false, false, false, true, "hostname", "dns.adguard-dns.com");
+        assertFalse(adguardOnly.fullyReady);
+        assertFalse(adguardOnly.criticalBlocked);
+        assertEquals(4, adguardOnly.passedCount);
+
+        SamsungDevController.BankingAuditReport devOn = SamsungDevController.evaluateBankingAudit(
+                true, true, false, false, "hostname", "dns.adguard-dns.com");
+        assertFalse(devOn.fullyReady);
+        assertTrue(devOn.criticalBlocked);
+        assertEquals(1, devOn.passedCount);
+    }
+
+    @Test
+    public void restrictivePrivateDnsIsDetectedProperly() {
+        assertTrue(SamsungDevController.isRestrictivePrivateDns("hostname", "dns.adguard-dns.com"));
+        assertTrue(SamsungDevController.isRestrictivePrivateDns("hostname", "abc.dns.nextdns.io"));
+        assertFalse(SamsungDevController.isRestrictivePrivateDns("hostname", "one.one.one.one"));
+        assertFalse(SamsungDevController.isRestrictivePrivateDns("opportunistic", "dns.adguard-dns.com"));
+    }
+
+    @Test
     public void animationScaleFormattingMatchesPresets() {
         assertEquals("0,0x (Instantâneo)", SamsungDevController.formatScale(0.0f));
         assertEquals("0,5x (Fluido)", SamsungDevController.formatScale(0.5f));
         assertEquals("1,0x (Padrão)", SamsungDevController.formatScale(1.0f));
+    }
+
+    @Test
+    public void electricalPowerAndThermalClassificationWorkCorrectly() {
+        assertEquals(1500, SamsungDeviceInspector.normalizeCurrentToMa(1_500_000));
+        assertEquals(-420, SamsungDeviceInspector.normalizeCurrentToMa(-420_000));
+        assertEquals(850, SamsungDeviceInspector.normalizeCurrentToMa(850));
+
+        float watts = SamsungDeviceInspector.computePowerWatts(2000, 4000);
+        assertEquals(8.0f, watts, 0.01f);
+
+        assertEquals(SamsungDeviceInspector.THERMAL_LEVEL_OK,
+                SamsungDeviceInspector.classifyThermalLevel(33.0f, 0));
+        assertEquals(SamsungDeviceInspector.THERMAL_LEVEL_WARN,
+                SamsungDeviceInspector.classifyThermalLevel(39.0f, 1));
+        assertEquals(SamsungDeviceInspector.THERMAL_LEVEL_DANGER,
+                SamsungDeviceInspector.classifyThermalLevel(42.5f, 1));
     }
 
     @Test
@@ -75,11 +126,28 @@ public class OptiiCoreLogicTest {
     }
 
     @Test
-    public void knownSamsungRedundantPackagesAreFlagged() {
-        assertTrue(BackgroundAppManager.isKnownBloatwarePackage("com.facebook.appmanager"));
-        assertTrue(BackgroundAppManager.isKnownBloatwarePackage("com.samsung.android.arzone"));
+    public void bloatwareFreezerBlocksCriticalSamsungPackages() {
+        assertTrue(BloatwareCatalog.isAllowedToFreeze("com.facebook.appmanager"));
+        assertTrue(BloatwareCatalog.isAllowedToFreeze("com.samsung.android.arzone"));
         assertTrue(BackgroundAppManager.isKnownBloatwarePackage("com.avast.android.mobilesecurity"));
-        assertFalse(BackgroundAppManager.isKnownBloatwarePackage("com.optiiphone.app"));
+
+        // Trava de segurança: Knox, Samsung Account, Wallet/Pay, Launcher e SystemUI nunca podem ser congelados
+        assertFalse(BloatwareCatalog.isAllowedToFreeze("com.samsung.android.knox.containercore"));
+        assertFalse(BloatwareCatalog.isAllowedToFreeze("com.osp.app.signin"));
+        assertFalse(BloatwareCatalog.isAllowedToFreeze("com.samsung.android.spay"));
+        assertFalse(BloatwareCatalog.isAllowedToFreeze("com.samsung.android.samsungpass"));
+        assertFalse(BloatwareCatalog.isAllowedToFreeze("com.sec.android.app.launcher"));
+        assertFalse(BloatwareCatalog.isAllowedToFreeze("com.android.systemui"));
+        assertFalse(BloatwareCatalog.isAllowedToFreeze("com.optiiphone.app"));
+    }
+
+    @Test
+    public void bankingAppCatalogRecognizesBrazilianBanksAndGovBr() {
+        assertTrue(BankingAppCatalog.isKnownBankingPackage("com.nu.production"));
+        assertTrue(BankingAppCatalog.isKnownBankingPackage("com.itau"));
+        assertTrue(BankingAppCatalog.isKnownBankingPackage("br.gov.meugovbr"));
+        assertTrue(BankingAppCatalog.isKnownBankingPackage("br.gov.caixa.tem"));
+        assertFalse(BankingAppCatalog.isKnownBankingPackage("com.optiiphone.app"));
     }
 
     @Test

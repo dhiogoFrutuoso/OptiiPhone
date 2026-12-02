@@ -2,9 +2,180 @@
 <resources>
     <string name="app_name">OptiiPhone</string>
     <string name="tile_label">Optii Dev</string>
+    <string name="widget_label">OptiiPhone · Chave Dev</string>
 
+    <!-- Navegação -->
     <string name="tab_overview">Painel</string>
     <string name="tab_dev">Dev Samsung</string>
     <string name="tab_clean">Limpeza</string>
     <string name="tab_report">Relatório</string>
+
+    <!-- Atalhos (App Shortcuts) -->
+    <string name="shortcut_bank_short">Modo Banco</string>
+    <string name="shortcut_bank_long">Ativar Modo Banco (Dev OFF)</string>
+    <string name="shortcut_turbo_short">Dev Turbo</string>
+    <string name="shortcut_turbo_long">Ativar Dev Turbo Samsung</string>
+    <string name="shortcut_optimize_short">Otimizar</string>
+    <string name="shortcut_optimize_long">Otimizar Aparelho Agora</string>
+
+    <!-- Cabeçalho e badges -->
+    <string name="header_device_default">Samsung One UI</string>
+    <string name="badge_bank_safe">Modo Banco</string>
+    <string name="badge_dev_active">Dev Ativo</string>
+    <string name="badge_bank_blocked">Atenção Banco</string>
+    <string name="gauge_label_health">SAÚDE</string>
+
+    <!-- Painel -->
+    <string name="hero_status_healthy">Desempenho saudável</string>
+    <string name="hero_status_recommended">Otimização recomendada</string>
+    <string name="hero_status_attention">Atenção em recursos</string>
+    <string name="hero_status_sub_loading">Lendo memória, armazenamento, energia e temperatura...</string>
+    <string name="hero_low_storage_warning">Espaço livre abaixo de 15%% — recomenda-se limpeza segura.</string>
+    <string name="hero_cool_now_btn">Resfriar agora (anti-throttling)</string>
+    <string name="metric_ram_label">RAM LIVRE</string>
+    <string name="metric_storage_label">ESPAÇO LIVRE</string>
+    <string name="metric_battery_label">ENERGIA</string>
+    <string name="btn_optimize_now">Otimizar aparelho agora (1 clique)</string>
+    <string name="btn_optimizing">Otimizando Samsung...</string>
+
+    <!-- Chave 1-clique Painel -->
+    <string name="card_dev_eyebrow">CHAVE SAMSUNG 1-CLIQUE</string>
+    <string name="card_dev_bank_title">Modo Banco Seguro (Dev desligado)</string>
+    <string name="card_dev_bank_desc">Opções do desenvolvedor e depuração ocultas. Apps bancários e Gov.br liberados.</string>
+    <string name="card_dev_active_title">Modo Desenvolvedor Samsung ativo</string>
+    <string name="card_dev_active_desc">Animações em %1$s. Toque para ocultar antes de abrir apps de banco.</string>
+    <string name="btn_activate_turbo">Ativar Dev Turbo</string>
+    <string name="btn_activate_bank">Ativar Modo Banco</string>
+    <string name="btn_adjust">Ajustar</string>
+
+    <!-- Lançador Rápido de Bancos & Gov.br -->
+    <string name="card_banks_eyebrow">LANÇADOR SEGURO DE BANCOS</string>
+    <string name="card_banks_title">Abrir banco com Modo Banco automático</string>
+    <string name="card_banks_desc">Ativa o Modo Banco Blindado, abre o app escolhido e lembra de voltar ao Dev Turbo após o temporizador.</string>
+    <string name="card_banks_empty">Nenhum app bancário/Gov.br suportado detectado no launcher.</string>
+    <string name="timer_label">Lembrete de retorno:</string>
+    <string name="timer_off">Desligado</string>
+    <string name="timer_5m">5 min</string>
+    <string name="timer_10m">10 min</string>
+    <string name="timer_15m">15 min</string>
+
+    <!-- Escudo -->
+    <string name="shield_title">Escudo de preservação ativo</string>
+    <string name="shield_desc">Arquivos .apk/.apks/.xapk, Fotos (DCIM/Pictures), Downloads, Documentos, WhatsApp, Telegram e mídia pessoal nunca são removidos.</string>
+    <string name="perm_summary_format">Permissões autônomas ativas: %1$d/%2$d</string>
+    <string name="btn_manage">Gerenciar</string>
+
+    <!-- Aba Dev Samsung -->
+    <string name="dev_eyebrow">MODO DESENVOLVEDOR SAMSUNG</string>
+    <string name="dev_hero_bank_title">Modo Banco Seguro (Desligado)</string>
+    <string name="dev_hero_bank_desc">Opções do desenvolvedor e depuração desligadas. Toque em Ativar Dev Turbo para aplicar seu perfil One UI.</string>
+    <string name="dev_hero_active_title">Modo Desenvolvedor Ativo</string>
+    <string name="dev_hero_active_desc">Opções do desenvolvedor ligadas (%1$s). Toque em Modo Banco (OFF) para ocultar em 1 clique.</string>
+    <string name="btn_bank_off">Modo Banco (OFF)</string>
+    <string name="btn_setup_autonomous">Como ativar 1-clique (no celular ou PC)</string>
+    <string name="dev_auth_granted">Chave WRITE_SECURE_SETTINGS ativa. Alternância 1-clique liberada no app, Painel Rápido e Widget.</string>
+    <string name="dev_auth_pending">Conceda WRITE_SECURE_SETTINGS 1 única vez (no celular via Shizuku/aShell ou via PC) para alternar em 1 clique.</string>
+
+    <!-- Checklist Bancário 5 Pontos -->
+    <string name="bank_audit_title">Prontidão Bancária (5 pontos)</string>
+    <string name="bank_audit_subtitle">Verifica os bloqueios mais comuns de bancos brasileiros e Gov.br.</string>
+    <string name="btn_fix_banking">Corrigir tudo (Modo Banco)</string>
+
+    <!-- Perfis One UI -->
+    <string name="profiles_title">Perfis One UI (1 toque)</string>
+    <string name="profiles_subtitle">Aplica o conjunto completo de escalas, energia e rede com verificação real por chave.</string>
+    <string name="profile_balanced">Equilibrado</string>
+    <string name="profile_ultra">Ultra Fluido</string>
+    <string name="profile_battery">Bateria / Frio</string>
+    <string name="profile_banking">Banco Blindado</string>
+
+    <!-- Escalas, Switches e DNS -->
+    <string name="anim_title">Escalas de animação One UI</string>
+    <string name="anim_current_format">Atual no sistema: %1$s</string>
+    <string name="anim_00">0,0x</string>
+    <string name="anim_05">0,5x</string>
+    <string name="anim_10">1,0x</string>
+    <string name="toggles_title">Ajustes finos do perfil Samsung</string>
+    <string name="toggles_subtitle">Aplicados ao ativar Dev Turbo, com leitura de confirmação por chave.</string>
+    <string name="sw_freezer">Congelar apps em cache (menos CPU/RAM em 2º plano)</string>
+    <string name="sw_wifi_throttle">Limitação de varredura Wi-Fi (economiza bateria)</string>
+    <string name="sw_mobile_always_off">Desligar dados móveis sempre ativos no Wi-Fi</string>
+    <string name="sw_samsung_cpu">Resposta aprimorada de CPU Samsung One UI</string>
+    <string name="sw_disable_usb_bank">Desligar Depuração USB no Modo Banco</string>
+    <string name="sw_disable_wifi_adb_bank">Desligar Depuração Wi-Fi no Modo Banco (pausa Shizuku)</string>
+    <string name="sw_revert_dns_bank">Reverter DNS Privado para Automático no Modo Banco</string>
+    <string name="sw_restore_anim_bank">Restaurar animações para 1,0x no Modo Banco</string>
+    <string name="dns_title">Rede e DNS Privado</string>
+    <string name="dns_current_format">Atual: %1$s</string>
+    <string name="dns_auto">Automático</string>
+    <string name="dns_cloudflare">1.1.1.1</string>
+    <string name="dns_adguard">AdGuard</string>
+    <string name="btn_restore_defaults">Restaurar backup</string>
+    <string name="btn_open_about_dev">Abrir Sobre/Dev</string>
+
+    <!-- Compatibilidade Read-back -->
+    <string name="compat_title">Verificação pós-escrita One UI</string>
+    <string name="compat_empty">Aplique um perfil ou Dev Turbo para validar cada chave gravada no aparelho.</string>
+
+    <!-- Aba Limpeza -->
+    <string name="clean_eyebrow">LIMPEZA SEGURA + SAF (COM PREVIEW)</string>
+    <string name="clean_ready">Pronto para varrer</string>
+    <string name="clean_default_desc">Varre cache interno e pastas autorizadas via seletor do Android (SAF). Você revisa a lista antes de apagar e o Escudo preserva 100%% dos .apk e mídia pessoal.</string>
+    <string name="btn_pick_saf_folder">Autorizar pasta (SAF)</string>
+    <string name="btn_scan_now">Varrer e pré-visualizar</string>
+    <string name="btn_clean_safe">Limpar seguro</string>
+    <string name="clean_ram_title">Memória RAM e segundo plano</string>
+    <string name="btn_trim_ram">Otimizar memória</string>
+    <string name="btn_samsung_care">Assistência Samsung</string>
+
+    <!-- Modo Power User Shizuku -->
+    <string name="shizuku_eyebrow">MODO POWER USER · SHIZUKU OPCIONAL</string>
+    <string name="shizuku_title">Ferramentas avançadas sem root</string>
+    <string name="shizuku_status_checking">Verificando Shizuku...</string>
+    <string name="btn_shizuku_connect">Autorizar Shizuku</string>
+    <string name="btn_shizuku_trim_caches">Limpar cache global (pm trim-caches)</string>
+    <string name="btn_shizuku_art_boost">Otimizar apps ART (estilo App Booster)</string>
+    <string name="btn_shizuku_force_stop">Encerrar apps ociosos (force-stop real)</string>
+    <string name="btn_shizuku_bloat">Congelador seguro de bloatware</string>
+
+    <!-- Lista de Apps -->
+    <string name="apps_title">Apps pesados e redundantes</string>
+    <string name="apps_subtitle_usage">Ordenado por maior cache. Toque em Cache / Info para gerenciar.</string>
+    <string name="apps_subtitle_no_usage">Conceda Dados de Uso na aba Relatório para medir o cache exato de cada app.</string>
+    <string name="btn_refresh">Atualizar</string>
+    <string name="btn_app_cache_info">Cache / Info</string>
+
+    <!-- Aba Relatório -->
+    <string name="perm_eyebrow">CENTRAL DE PERMISSÕES</string>
+    <string name="perm_title">Autorizações enxutas (zero bloqueio Play Protect)</string>
+    <string name="btn_perm_active">Ativa</string>
+    <string name="btn_perm_grant">Permitir</string>
+    <string name="hw_title">Diagnóstico de hardware e energia Samsung</string>
+    <string name="btn_export_report">Exportar relatório</string>
+    <string name="btn_copy">Copiar</string>
+    <string name="update_title">Versão e atualizações (100%% offline)</string>
+    <string name="update_desc_format">Versão instalada: v%1$s (código %2$d) · Sem permissão INTERNET. Toque para conferir novas releases e SHA-256 no GitHub.</string>
+    <string name="btn_check_github">Verificar atualizações no GitHub</string>
+    <string name="history_title">Histórico de otimizações</string>
+    <string name="history_empty">Nenhuma otimização executada ainda. Use o botão no Painel para registrar.</string>
+
+    <!-- Diálogo de Setup Autônomo -->
+    <string name="setup_eyebrow">ATIVAR CHAVE 1-CLIQUE NO SAMSUNG</string>
+    <string name="setup_title">Execute 1 única vez (direto no celular ou no PC)</string>
+    <string name="setup_intro">Depois de conceder WRITE_SECURE_SETTINGS uma vez, a permissão continua funcionando mesmo após reiniciar o celular ou desligar o Modo Desenvolvedor no Modo Banco.</string>
+    <string name="setup_phone_title">Jeito 1 · Direto no celular Samsung (SEM PC)</string>
+    <string name="setup_phone_steps">1. Ative Opções do desenvolvedor (Configurações → Sobre o telefone → Informações do software → toque 7x em Número de compilação).\n2. Instale na Play Store o Shizuku e o aShell (ou LADB).\n3. No Wi-Fi, abra o Shizuku → Emparelhamento → ligue Depuração por Wi-Fi → digite o código de 6 dígitos na notificação e toque em Iniciar.\n4. Abra o aShell (autorize o Shizuku), cole o comando abaixo e execute:</string>
+    <string name="setup_copy_phone">Copiar comando para celular (aShell / LADB)</string>
+    <string name="setup_pc_title">Jeito 2 · Pelo computador (Cabo USB)</string>
+    <string name="setup_copy_pc">Copiar ADB (PC)</string>
+
+    <!-- Notificações e Toasts -->
+    <string name="notif_channel_name">Status do Modo Desenvolvedor</string>
+    <string name="notif_channel_desc">Avisa quando o Modo Desenvolvedor está ativo e lembra de retornar após usar bancos.</string>
+    <string name="notif_dev_title">Modo Desenvolvedor Samsung ativo</string>
+    <string name="notif_dev_text">Toque em Modo Banco para ocultar antes de abrir apps bancários.</string>
+    <string name="notif_return_title">Terminou de usar o app de banco?</string>
+    <string name="notif_return_text">Toque para reativar o perfil Dev Turbo Samsung em 1 clique.</string>
+    <string name="toast_screen_unavailable">Tela de configuração indisponível neste aparelho.</string>
+    <string name="toast_profile_saved">Perfil Samsung salvo.</string>
 </resources>

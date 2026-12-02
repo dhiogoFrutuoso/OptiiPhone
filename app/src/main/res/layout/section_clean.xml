@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipToPadding="false"
@@ -14,7 +14,7 @@
         android:paddingTop="6dp"
         android:paddingEnd="18dp">
 
-        <!-- Card de Limpeza Segura de Armazenamento -->
+        <!-- Card de Limpeza Transparente + SAF com Preview -->
         <com.google.android.material.card.MaterialCardView
             style="@style/OptiiCard"
             android:layout_width="match_parent"
@@ -29,7 +29,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="LIMPEZA SEGURA DE ARMAZENAMENTO"
+                    android:text="@string/clean_eyebrow"
                     android:textColor="@color/brand_primary"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
@@ -40,7 +40,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:fontFamily="monospace"
-                    android:text="Pronto para varrer"
+                    android:text="@string/clean_ready"
                     android:textColor="@color/text_primary"
                     android:textSize="20sp"
                     android:textStyle="bold" />
@@ -51,14 +51,22 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="Remove temporários (.tmp, .log, .bak), miniaturas obsoletas e pastas vazias. Arquivos .apk, Fotos, Downloads e Documentos ficam 100% intactos."
+                    android:text="@string/clean_default_desc"
                     android:textColor="@color/text_secondary"
                     android:textSize="12.5sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPickSafFolder"
+                    style="@style/OptiiOutlineButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/btn_pick_saf_folder" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="8dp"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
@@ -68,7 +76,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:text="Varrer agora" />
+                        android:text="@string/btn_scan_now" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRunSafeClean"
@@ -77,13 +85,13 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:minHeight="46dp"
-                        android:text="Limpar seguro" />
+                        android:minHeight="44dp"
+                        android:text="@string/btn_clean_safe" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Card de RAM e Processos em Segundo Plano -->
+        <!-- Card de RAM (transparente para API 34+) -->
         <com.google.android.material.card.MaterialCardView
             style="@style/OptiiCard"
             android:layout_width="match_parent"
@@ -99,7 +107,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Memória RAM e segundo plano"
+                    android:text="@string/clean_ram_title"
                     android:textColor="@color/text_primary"
                     android:textSize="15.5sp"
                     android:textStyle="bold" />
@@ -109,7 +117,6 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Encerra processos ociosos sem fechar o app em primeiro plano."
                     android:textColor="@color/text_secondary"
                     android:textSize="12.5sp" />
 
@@ -126,21 +133,112 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:minHeight="46dp"
-                        android:text="Liberar RAM" />
+                        android:minHeight="44dp"
+                        android:text="@string/btn_trim_ram" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnOpenSamsungCare"
                         style="@style/OptiiOutlineButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:minHeight="46dp"
-                        android:text="Assistência Samsung" />
+                        android:minHeight="44dp"
+                        android:text="@string/btn_samsung_care" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Card de Apps com Maior Cache e Bloatware Samsung -->
+        <!-- Modo Power User · Shizuku Opcional -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/OptiiCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/shizuku_eyebrow"
+                    android:textColor="@color/brand_primary"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/shizuku_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvShizukuStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/shizuku_status_checking"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShizukuConnect"
+                    style="@style/OptiiTonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/btn_shizuku_connect" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShizukuTrimCaches"
+                    style="@style/OptiiOutlineButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/btn_shizuku_trim_caches" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShizukuArtBoost"
+                    style="@style/OptiiOutlineButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/btn_shizuku_art_boost" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShizukuForceStop"
+                    style="@style/OptiiOutlineButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/btn_shizuku_force_stop" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShizukuBloatware"
+                    style="@style/OptiiOutlineButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/btn_shizuku_bloat" />
+
+                <TextView
+                    android:id="@+id/tvShizukuOutput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11.5sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Card de Apps com Maior Cache e Redundantes (RecyclerView sem conflito de scroll) -->
         <com.google.android.material.card.MaterialCardView
             style="@style/OptiiCard"
             android:layout_width="match_parent"
@@ -168,7 +266,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Apps pesados e redundantes"
+                            android:text="@string/apps_title"
                             android:textColor="@color/text_primary"
                             android:textSize="15.5sp"
                             android:textStyle="bold" />
@@ -178,7 +276,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Toque em um app para limpar cache automaticamente ou gerenciar."
+                            android:text="@string/apps_subtitle_usage"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -189,17 +287,17 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="38dp"
-                        android:text="Atualizar" />
+                        android:text="@string/btn_refresh" />
                 </LinearLayout>
 
-                <LinearLayout
-                    android:id="@+id/containerAppAuditList"
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvAppAudit"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="vertical" />
+                    android:layout_marginTop="10dp"
+                    android:nestedScrollingEnabled="false" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
     </LinearLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>

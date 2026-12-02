@@ -39,7 +39,7 @@
         android:minHeight="36dp"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:text="Ativar"
+        android:text="@string/btn_perm_grant"
         android:textSize="12sp" />
 
 </LinearLayout>

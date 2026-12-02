@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipToPadding="false"
@@ -14,7 +14,7 @@
         android:paddingTop="6dp"
         android:paddingEnd="18dp">
 
-        <!-- Central de Permissões Autônomas -->
+        <!-- Central de Permissões Enxutas -->
         <com.google.android.material.card.MaterialCardView
             style="@style/OptiiCard"
             android:layout_width="match_parent"
@@ -29,7 +29,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="CENTRAL DE PERMISSÕES"
+                    android:text="@string/perm_eyebrow"
                     android:textColor="@color/brand_primary"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
@@ -38,21 +38,21 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Autorizações para operação 1-clique"
+                    android:text="@string/perm_title"
                     android:textColor="@color/text_primary"
-                    android:textSize="16sp"
+                    android:textSize="15.5sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
                     android:id="@+id/containerPermissionsList"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:orientation="vertical" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Ficha Técnica Completa do Aparelho Samsung -->
+        <!-- Ficha Técnica e Energia -->
         <com.google.android.material.card.MaterialCardView
             style="@style/OptiiCard"
             android:layout_width="match_parent"
@@ -68,7 +68,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Diagnóstico de hardware Samsung"
+                    android:text="@string/hw_title"
                     android:textColor="@color/text_primary"
                     android:textSize="15.5sp"
                     android:textStyle="bold" />
@@ -96,21 +96,21 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:minHeight="46dp"
-                        android:text="Exportar relatório" />
+                        android:minHeight="44dp"
+                        android:text="@string/btn_export_report" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCopyReport"
                         style="@style/OptiiTonalButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:minHeight="46dp"
-                        android:text="Copiar" />
+                        android:minHeight="44dp"
+                        android:text="@string/btn_copy" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Histórico de Sessões -->
+        <!-- Versão e Atualizações (100% Offline, abre GitHub Releases no navegador) -->
         <com.google.android.material.card.MaterialCardView
             style="@style/OptiiCard"
             android:layout_width="match_parent"
@@ -126,19 +126,67 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Histórico de otimizações"
+                    android:text="@string/update_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvVersionUpdateInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12.5sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCheckUpdatesGithub"
+                    style="@style/OptiiTonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/btn_check_github" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Histórico de Sessões (RecyclerView) -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/OptiiCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/history_title"
                     android:textColor="@color/text_primary"
                     android:textSize="15.5sp"
                     android:textStyle="bold" />
 
-                <LinearLayout
-                    android:id="@+id/containerHistoryList"
+                <TextView
+                    android:id="@+id/tvHistoryEmpty"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:orientation="vertical" />
+                    android:layout_marginTop="8dp"
+                    android:text="@string/history_empty"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12.5sp" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:nestedScrollingEnabled="false" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
     </LinearLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>
