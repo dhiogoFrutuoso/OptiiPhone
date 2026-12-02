@@ -30,7 +30,7 @@
     <string name="hero_status_recommended">Otimização recomendada</string>
     <string name="hero_status_attention">Atenção em recursos</string>
     <string name="hero_status_sub_loading">Lendo memória, armazenamento, energia e temperatura...</string>
-    <string name="hero_low_storage_warning">Espaço livre abaixo de 15%% — recomenda-se limpeza segura.</string>
+    <string name="hero_low_storage_warning">Espaço livre abaixo de 15% — recomenda-se limpeza segura.</string>
     <string name="hero_cool_now_btn">Resfriar agora (anti-throttling)</string>
     <string name="metric_ram_label">RAM LIVRE</string>
     <string name="metric_storage_label">ESPAÇO LIVRE</string>
@@ -120,7 +120,7 @@
     <!-- Aba Limpeza -->
     <string name="clean_eyebrow">LIMPEZA SEGURA + SAF (COM PREVIEW)</string>
     <string name="clean_ready">Pronto para varrer</string>
-    <string name="clean_default_desc">Varre cache interno e pastas autorizadas via seletor do Android (SAF). Você revisa a lista antes de apagar e o Escudo preserva 100%% dos .apk e mídia pessoal.</string>
+    <string name="clean_default_desc">Varre cache interno e pastas autorizadas via seletor do Android (SAF). Você revisa a lista antes de apagar e o Escudo preserva 100% dos .apk e mídia pessoal.</string>
     <string name="btn_pick_saf_folder">Autorizar pasta (SAF)</string>
     <string name="btn_scan_now">Varrer e pré-visualizar</string>
     <string name="btn_clean_safe">Limpar seguro</string>
@@ -153,7 +153,7 @@
     <string name="hw_title">Diagnóstico de hardware e energia Samsung</string>
     <string name="btn_export_report">Exportar relatório</string>
     <string name="btn_copy">Copiar</string>
-    <string name="update_title">Versão e atualizações (100%% offline)</string>
+    <string name="update_title">Versão e atualizações (100% offline)</string>
     <string name="update_desc_format">Versão instalada: v%1$s (código %2$d) · Sem permissão INTERNET. Toque para conferir novas releases e SHA-256 no GitHub.</string>
     <string name="btn_check_github">Verificar atualizações no GitHub</string>
     <string name="history_title">Histórico de otimizações</string>
