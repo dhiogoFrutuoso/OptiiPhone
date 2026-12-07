@@ -7,5 +7,8 @@
 -keep class com.optiiphone.app.shizuku.IOptiiShellService$** { *; }
 -keep class rikka.shizuku.** { *; }
 -keep interface rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
+-keep interface moe.shizuku.** { *; }
 -dontwarn android.os.SystemProperties
 -dontwarn rikka.shizuku.**
+-dontwarn moe.shizuku.**
