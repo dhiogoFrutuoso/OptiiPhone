@@ -158,13 +158,40 @@ public class MainActivity extends AppCompatActivity {
     private boolean shizukuTaskRunning = false;
     private boolean shizukuListenerRegistered = false;
     private boolean awaitingPermissionReturn = false;
+    private boolean awaitingShizukuStart = false;
     private boolean permissionWizardFromOptimize = false;
+
+    private final Shizuku.OnBinderReceivedListener shizukuBinderReceivedListener = () -> mainHandler.post(() -> {
+        if (!isUiAlive()) return;
+        refreshAllStateAsync();
+        if (awaitingShizukuStart && !ShizukuBridge.hasPermission()) {
+            awaitingShizukuStart = false;
+            ShizukuBridge.requestPermission();
+        }
+    });
+
+    private final Shizuku.OnBinderDeadListener shizukuBinderDeadListener = () -> mainHandler.post(() -> {
+        if (!isUiAlive()) return;
+        refreshAllStateAsync();
+    });
 
     private final Shizuku.OnRequestPermissionResultListener shizukuPermListener = (requestCode, grantResult) -> {
         if (requestCode == ShizukuBridge.REQUEST_CODE_SHIZUKU && isUiAlive()) {
             boolean granted = grantResult == PackageManager.PERMISSION_GRANTED;
-            toast(granted ? "Shizuku autorizado! Recursos Power User liberados." : "Permissão do Shizuku negada.");
+            awaitingShizukuStart = false;
+            if (granted) {
+                toast("Shizuku autorizado! Recursos Power User liberados.");
+                if (!SamsungDevController.hasWriteSecureSettings(this) && !executor.isShutdown()) {
+                    executor.execute(() -> {
+                        ShizukuBridge.grantSelfWriteSecureSettings(getApplicationContext());
+                        mainHandler.post(this::refreshAllStateAsync);
+                    });
+                }
+            } else {
+                toast("Permissão do Shizuku negada.");
+            }
             refreshAllStateAsync();
+            continuePermissionWizardIfActive();
         }
     };
 
@@ -240,6 +267,11 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         refreshAllStateAsync();
         OptiiNotificationHelper.syncExternalSurfaces(this);
+        if (awaitingShizukuStart && ShizukuBridge.isBinderReady() && !ShizukuBridge.hasPermission()) {
+            awaitingShizukuStart = false;
+            mainHandler.postDelayed(ShizukuBridge::requestPermission, 200L);
+            return;
+        }
         if (awaitingPermissionReturn) {
             awaitingPermissionReturn = false;
             mainHandler.postDelayed(this::continuePermissionWizardIfActive, 250L);
@@ -260,6 +292,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void registerShizukuListener() {
         try {
+            Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener);
+            Shizuku.addBinderDeadListener(shizukuBinderDeadListener);
             Shizuku.addRequestPermissionResultListener(shizukuPermListener);
             shizukuListenerRegistered = true;
         } catch (Throwable ignored) {
@@ -269,6 +303,8 @@ public class MainActivity extends AppCompatActivity {
     private void unregisterShizukuListener() {
         if (shizukuListenerRegistered) {
             try {
+                Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener);
+                Shizuku.removeBinderDeadListener(shizukuBinderDeadListener);
                 Shizuku.removeRequestPermissionResultListener(shizukuPermListener);
             } catch (Throwable ignored) {
             }
@@ -1191,6 +1227,7 @@ public class MainActivity extends AppCompatActivity {
         if (ShizukuBridge.isShizukuInstalled(this)) {
             Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
             if (launch != null) {
+                awaitingShizukuStart = true;
                 toast("Inicie o Shizuku via Depuração por Wi-Fi e volte para o OptiiPhone.");
                 safeStartActivity(launch);
                 return;
