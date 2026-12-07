@@ -20,12 +20,13 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Motor de varredura e limpeza transparente com Preview + SAF (DocumentFile).
+ * Motor de varredura e limpeza profunda transparente com All Files Access + SAF (DocumentFile).
  * Regras imutáveis do Escudo de Proteção:
  * - Nunca remove arquivos .apk, .apks, .xapk ou .aab
  * - Nunca remove fotos (DCIM/Pictures), Downloads, Documentos, WhatsApp, Telegram ou mídia pessoal
- * - Remove apenas caches internos, temporários (.tmp/.temp/.log/.bak/.dmp/.chk/.old/.cache),
- *   Thumbs.db, .DS_Store, miniaturas obsoletas e pastas vazias em escopos autorizados pelo usuário.
+ * - Remove apenas caches internos/externos, miniaturas obsoletas (.thumbnails / .thumbdata*),
+ *   temporários (.tmp/.temp/.log/.bak/.dmp/.chk/.old/.cache/.exo/.part/.crdownload),
+ *   caches de SDKs de anúncios/crash, Thumbs.db, .DS_Store e pastas vazias residuais.
  */
 public final class SafeStorageCleaner {
 
@@ -48,12 +49,27 @@ public final class SafeStorageCleaner {
     )));
 
     private static final Set<String> CLEANABLE_TEMP_EXTENSIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            ".tmp", ".temp", ".log", ".bak", ".dmp", ".chk", ".old", ".cache"
+            ".tmp", ".temp", ".log", ".bak", ".dmp", ".chk", ".old", ".cache",
+            ".exo", ".part", ".crdownload", ".trace"
     )));
 
     private static final Set<String> CLEANABLE_FOLDER_NAMES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "temp", "tmp", "logs", "log", "crash", "crashdumps", ".thumbnails", "cache", "caches"
+            "temp", "tmp", "logs", "log", "crash", "crashdumps", ".thumbnails", "cache", "caches",
+            "unityadscache", "vungle_cache", "adcache", "mintegral", "applovin", "chartboost",
+            "pangle", "msflogs", "debug_log", "tombstones", "anr"
     )));
+
+    private static final Set<String> AD_AND_LOG_FOLDER_NAMES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "unityadscache", "vungle_cache", "adcache", "mintegral", "applovin", "chartboost",
+            "pangle", "msflogs", "debug_log", "crash", "crashdumps", "logs", "log", "tombstones", "anr"
+    )));
+
+    private static final String[] THUMBNAIL_CACHE_PATHS = new String[]{
+            "DCIM/.thumbnails",
+            "Pictures/.thumbnails",
+            "Movies/.thumbnails",
+            ".thumbnails"
+    };
 
     public static final class PreviewItem {
         public final String displayName;
@@ -78,6 +94,8 @@ public final class SafeStorageCleaner {
 
     public static final class ScanReport {
         public final long appCacheBytes;
+        public final long thumbnailCacheBytes;
+        public final long adAndLogCacheBytes;
         public final long tempFilesBytes;
         public final long safBytes;
         public final int emptyDirsCount;
@@ -89,6 +107,8 @@ public final class SafeStorageCleaner {
 
         public ScanReport(
                 long appCacheBytes,
+                long thumbnailCacheBytes,
+                long adAndLogCacheBytes,
                 long tempFilesBytes,
                 long safBytes,
                 int emptyDirsCount,
@@ -98,6 +118,8 @@ public final class SafeStorageCleaner {
                 List<File> cleanableEmptyDirs,
                 boolean hadLegacyStorageAccess) {
             this.appCacheBytes = appCacheBytes;
+            this.thumbnailCacheBytes = thumbnailCacheBytes;
+            this.adAndLogCacheBytes = adAndLogCacheBytes;
             this.tempFilesBytes = tempFilesBytes;
             this.safBytes = safBytes;
             this.emptyDirsCount = emptyDirsCount;
@@ -109,7 +131,7 @@ public final class SafeStorageCleaner {
         }
 
         public long getTotalReclaimableBytes() {
-            return appCacheBytes + tempFilesBytes + safBytes;
+            return appCacheBytes + thumbnailCacheBytes + adAndLogCacheBytes + tempFilesBytes + safBytes;
         }
 
         public int getTotalCleanableItems() {
@@ -148,6 +170,10 @@ public final class SafeStorageCleaner {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.R;
     }
 
+    public static boolean hasFullStorageAccess(@NonNull Context context) {
+        return PermissionAuditor.hasAllFilesAccess(context);
+    }
+
     public static void addAuthorizedSafUri(@NonNull Context context, @NonNull Uri treeUri) {
         SharedPreferences sp = context.getSharedPreferences(PREFS_SAF, Context.MODE_PRIVATE);
         Set<String> current = new HashSet<>(sp.getStringSet(KEY_SAF_URIS, Collections.emptySet()));
@@ -173,7 +199,7 @@ public final class SafeStorageCleaner {
 
     public static boolean isProtectedFileName(@NonNull String fileName) {
         String lower = fileName.toLowerCase(Locale.ROOT).trim();
-        if ("thumbs.db".equals(lower) || ".ds_store".equals(lower)) {
+        if ("thumbs.db".equals(lower) || ".ds_store".equals(lower) || lower.startsWith(".thumbdata")) {
             return false;
         }
         for (String ext : PROTECTED_EXTENSIONS) {
@@ -186,7 +212,7 @@ public final class SafeStorageCleaner {
 
     public static boolean isApkFileName(@NonNull String fileName) {
         String lower = fileName.toLowerCase(Locale.ROOT).trim();
-        return lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".xapk");
+        return lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".xapk") || lower.endsWith(".aab");
     }
 
     public static boolean isProtectedTopLevelFolder(@NonNull String dirName) {
@@ -194,12 +220,21 @@ public final class SafeStorageCleaner {
         return PROTECTED_ROOT_DIRS.contains(lower);
     }
 
+    public static boolean isAdOrLogFolderName(@NonNull String dirName) {
+        return AD_AND_LOG_FOLDER_NAMES.contains(dirName.toLowerCase(Locale.ROOT).trim());
+    }
+
     public static boolean isCleanableTempFileName(@NonNull String fileName) {
         if (isProtectedFileName(fileName)) {
             return false;
         }
         String lower = fileName.toLowerCase(Locale.ROOT).trim();
-        if ("thumbs.db".equals(lower) || ".ds_store".equals(lower) || lower.startsWith(".thumbdata")) {
+        if ("thumbs.db".equals(lower)
+                || ".ds_store".equals(lower)
+                || lower.startsWith(".thumbdata")
+                || lower.startsWith("tombstone")
+                || lower.startsWith("anr_")
+                || lower.contains(".log.")) {
             return true;
         }
         for (String ext : CLEANABLE_TEMP_EXTENSIONS) {
@@ -214,19 +249,23 @@ public final class SafeStorageCleaner {
     public static ScanReport scan(@NonNull Context context) {
         List<PreviewItem> items = new ArrayList<>();
         List<File> emptyDirs = new ArrayList<>();
+        Set<String> seenPaths = new HashSet<>();
         long[] appCache = {0L};
+        long[] thumbBytes = {0L};
+        long[] adLogBytes = {0L};
         long[] tempBytes = {0L};
         long[] safBytes = {0L};
         int[] apkSkipped = {0};
 
-        // 1. Caches internos do próprio app
-        collectDirectoryContents(context.getCacheDir(), "Cache interno", items, appCache, apkSkipped, 0);
+        // 1. Caches internos, externos e codeCache do próprio app
+        collectDirectoryContents(context.getCacheDir(), "Cache interno", items, appCache, apkSkipped, seenPaths, 0);
+        collectDirectoryContents(context.getCodeCacheDir(), "Code cache", items, appCache, apkSkipped, seenPaths, 0);
         File extCache = context.getExternalCacheDir();
         if (extCache != null) {
-            collectDirectoryContents(extCache, "Cache externo", items, appCache, apkSkipped, 0);
+            collectDirectoryContents(extCache, "Cache externo", items, appCache, apkSkipped, seenPaths, 0);
         }
 
-        // 2. Pastas autorizadas pelo usuário via SAF (DocumentFile) — funciona no Android 11–16 sem MANAGE_EXTERNAL_STORAGE
+        // 2. Pastas autorizadas pelo usuário via SAF (DocumentFile)
         List<Uri> safUris = getAuthorizedSafUris(context);
         int validSafCount = 0;
         for (Uri uri : safUris) {
@@ -241,11 +280,23 @@ public final class SafeStorageCleaner {
             }
         }
 
-        // 3. Armazenamento compartilhado legado (Android 8–10)
-        boolean legacyAccess = hasLegacyStorageAccess();
-        if (legacyAccess) {
+        // 3. Varredura profunda de todo o armazenamento (All Files Access Android 11–16 ou legado Android 8–10)
+        boolean fullAccess = hasFullStorageAccess(context);
+        if (fullAccess) {
             File extRoot = Environment.getExternalStorageDirectory();
             if (extRoot != null && extRoot.isDirectory()) {
+                // 3a. Miniaturas obsoletas (.thumbnails / .thumbdata*) — nunca toca nas fotos/vídeos
+                for (String relPath : THUMBNAIL_CACHE_PATHS) {
+                    File thumbDir = new File(extRoot, relPath);
+                    if (thumbDir.isDirectory()) {
+                        collectThumbnailCache(thumbDir, "Miniaturas (" + relPath + ")", items, thumbBytes, apkSkipped, seenPaths, 0);
+                    }
+                }
+
+                // 3b. Caches externos acessíveis em /Android/data/*/cache
+                scanAndroidDataCaches(new File(extRoot, "Android/data"), items, appCache, apkSkipped, seenPaths);
+
+                // 3c. Varredura da raiz, pastas de anúncios/logs, temporários e pastas vazias residuais
                 File[] topEntries = extRoot.listFiles();
                 if (topEntries != null) {
                     for (File entry : topEntries) {
@@ -254,8 +305,7 @@ public final class SafeStorageCleaner {
                             if (isApkFileName(name)) {
                                 apkSkipped[0]++;
                             } else if (isCleanableTempFileName(name)) {
-                                items.add(new PreviewItem(name, "Raiz", entry.length(), entry, null));
-                                tempBytes[0] += entry.length();
+                                addUniqueFile(entry, name, "Raiz", items, tempBytes, seenPaths);
                             }
                             continue;
                         }
@@ -265,7 +315,7 @@ public final class SafeStorageCleaner {
                             }
                             continue;
                         }
-                        scanNonProtectedSubtree(entry, items, emptyDirs, tempBytes, apkSkipped, 0);
+                        scanNonProtectedSubtree(entry, items, emptyDirs, tempBytes, adLogBytes, apkSkipped, seenPaths, 0);
                     }
                 }
             }
@@ -273,6 +323,8 @@ public final class SafeStorageCleaner {
 
         return new ScanReport(
                 appCache[0],
+                thumbBytes[0],
+                adLogBytes[0],
                 tempBytes[0],
                 safBytes[0],
                 emptyDirs.size(),
@@ -280,7 +332,7 @@ public final class SafeStorageCleaner {
                 validSafCount,
                 items,
                 emptyDirs,
-                legacyAccess
+                fullAccess
         );
     }
 
@@ -296,7 +348,11 @@ public final class SafeStorageCleaner {
                 continue;
             }
             // Dupla verificação imutável do Escudo antes de qualquer remoção
-            if (isProtectedFileName(item.displayName) || isApkFileName(item.displayName)) {
+            if (isApkFileName(item.displayName)) {
+                continue;
+            }
+            boolean isThumbOrigin = item.originLabel != null && item.originLabel.startsWith("Miniaturas");
+            if (!isThumbOrigin && isProtectedFileName(item.displayName)) {
                 continue;
             }
             if (item.localFile != null && item.localFile.exists() && item.localFile.isFile()) {
@@ -317,6 +373,7 @@ public final class SafeStorageCleaner {
             }
         }
 
+        // Remove pastas vazias de baixo para cima (subpastas antes das pastas pai)
         for (int i = report.cleanableEmptyDirs.size() - 1; i >= 0; i--) {
             File dir = report.cleanableEmptyDirs.get(i);
             if (dir != null && dir.isDirectory() && !isProtectedTopLevelFolder(dir.getName())) {
@@ -336,6 +393,79 @@ public final class SafeStorageCleaner {
                 freeBefore,
                 freeAfter
         );
+    }
+
+    private static void addUniqueFile(
+            File file,
+            String displayName,
+            String origin,
+            List<PreviewItem> out,
+            long[] bytesAcc,
+            Set<String> seenPaths) {
+        String path = file.getAbsolutePath();
+        if (seenPaths.add(path)) {
+            long len = Math.max(0L, file.length());
+            out.add(new PreviewItem(displayName, origin, len, file, null));
+            bytesAcc[0] += len;
+        }
+    }
+
+    private static void collectThumbnailCache(
+            File dir,
+            String origin,
+            List<PreviewItem> out,
+            long[] bytesAcc,
+            int[] apkSkipped,
+            Set<String> seenPaths,
+            int depth) {
+        if (dir == null || !dir.isDirectory() || depth > 2) {
+            return;
+        }
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            if (child.isDirectory()) {
+                collectThumbnailCache(child, origin, out, bytesAcc, apkSkipped, seenPaths, depth + 1);
+            } else if (child.isFile()) {
+                String name = child.getName();
+                if (isApkFileName(name)) {
+                    apkSkipped[0]++;
+                } else {
+                    // Dentro de .thumbnails existem apenas miniaturas geradas pelo sistema (.thumbdata / thumbs)
+                    addUniqueFile(child, name, origin, out, bytesAcc, seenPaths);
+                }
+            }
+        }
+    }
+
+    private static void scanAndroidDataCaches(
+            File androidDataDir,
+            List<PreviewItem> out,
+            long[] appCacheAcc,
+            int[] apkSkipped,
+            Set<String> seenPaths) {
+        if (androidDataDir == null || !androidDataDir.isDirectory()) {
+            return;
+        }
+        File[] pkgDirs = androidDataDir.listFiles();
+        if (pkgDirs == null) {
+            return;
+        }
+        for (File pkgDir : pkgDirs) {
+            if (!pkgDir.isDirectory()) {
+                continue;
+            }
+            File cacheDir = new File(pkgDir, "cache");
+            if (cacheDir.isDirectory()) {
+                collectDirectoryContents(cacheDir, "Cache app · " + pkgDir.getName(), out, appCacheAcc, apkSkipped, seenPaths, 0);
+            }
+            File filesCacheDir = new File(pkgDir, "files/cache");
+            if (filesCacheDir.isDirectory()) {
+                collectDirectoryContents(filesCacheDir, "Cache app · " + pkgDir.getName(), out, appCacheAcc, apkSkipped, seenPaths, 0);
+            }
+        }
     }
 
     private static void scanSafSubtree(
@@ -374,7 +504,13 @@ public final class SafeStorageCleaner {
     }
 
     private static void collectDirectoryContents(
-            File dir, String origin, List<PreviewItem> out, long[] bytesAcc, int[] apkSkipped, int depth) {
+            File dir,
+            String origin,
+            List<PreviewItem> out,
+            long[] bytesAcc,
+            int[] apkSkipped,
+            Set<String> seenPaths,
+            int depth) {
         if (dir == null || !dir.isDirectory() || depth > 4) {
             return;
         }
@@ -384,14 +520,12 @@ public final class SafeStorageCleaner {
         }
         for (File child : children) {
             if (child.isDirectory()) {
-                collectDirectoryContents(child, origin, out, bytesAcc, apkSkipped, depth + 1);
+                collectDirectoryContents(child, origin, out, bytesAcc, apkSkipped, seenPaths, depth + 1);
             } else if (child.isFile()) {
                 if (isApkFileName(child.getName())) {
                     apkSkipped[0]++;
                 } else {
-                    long len = child.length();
-                    out.add(new PreviewItem(child.getName(), origin, len, child, null));
-                    bytesAcc[0] += len;
+                    addUniqueFile(child, child.getName(), origin, out, bytesAcc, seenPaths);
                 }
             }
         }
@@ -401,10 +535,12 @@ public final class SafeStorageCleaner {
             File dir,
             List<PreviewItem> outFiles,
             List<File> outEmptyDirs,
-            long[] bytesAcc,
+            long[] tempBytesAcc,
+            long[] adLogBytesAcc,
             int[] apkSkipped,
+            Set<String> seenPaths,
             int depth) {
-        if (dir == null || !dir.isDirectory() || depth > 4) {
+        if (dir == null || !dir.isDirectory() || depth > 5) {
             return;
         }
         File[] children = dir.listFiles();
@@ -415,19 +551,22 @@ public final class SafeStorageCleaner {
             outEmptyDirs.add(dir);
             return;
         }
-        boolean insideCleanableDir = CLEANABLE_FOLDER_NAMES.contains(dir.getName().toLowerCase(Locale.ROOT));
+        String dirNameLower = dir.getName().toLowerCase(Locale.ROOT);
+        boolean insideCleanableDir = CLEANABLE_FOLDER_NAMES.contains(dirNameLower);
+        boolean insideAdOrLog = isAdOrLogFolderName(dirNameLower);
+
         for (File child : children) {
             if (child.isDirectory()) {
-                scanNonProtectedSubtree(child, outFiles, outEmptyDirs, bytesAcc, apkSkipped, depth + 1);
+                scanNonProtectedSubtree(child, outFiles, outEmptyDirs, tempBytesAcc, adLogBytesAcc, apkSkipped, seenPaths, depth + 1);
             } else if (child.isFile()) {
                 String name = child.getName();
                 if (isApkFileName(name)) {
                     apkSkipped[0]++;
                 } else if (!isProtectedFileName(name)
                         && (isCleanableTempFileName(name) || insideCleanableDir)) {
-                    long len = child.length();
-                    outFiles.add(new PreviewItem(name, dir.getName(), len, child, null));
-                    bytesAcc[0] += len;
+                    long[] targetAcc = insideAdOrLog ? adLogBytesAcc : tempBytesAcc;
+                    String label = insideAdOrLog ? ("SDK/Log · " + dir.getName()) : dir.getName();
+                    addUniqueFile(child, name, label, outFiles, targetAcc, seenPaths);
                 }
             }
         }

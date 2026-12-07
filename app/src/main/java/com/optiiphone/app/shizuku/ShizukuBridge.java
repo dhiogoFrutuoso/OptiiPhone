@@ -1,5 +1,6 @@
 package com.optiiphone.app.shizuku;
 
+import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ServiceConnection;
@@ -14,6 +15,7 @@ import com.optiiphone.app.BuildConfig;
 import com.optiiphone.app.core.BackgroundAppManager;
 import com.optiiphone.app.core.BloatwareCatalog;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -34,7 +36,7 @@ public final class ShizukuBridge {
     public static final int REQUEST_CODE_SHIZUKU = 4102;
     private static final String SHIZUKU_PKG = "moe.shizuku.privileged.api";
 
-    // Whitelist de apps essenciais que jamais devem sofrer force-stop automático
+    // Whitelist de apps essenciais que jamais devem sofrer force-stop ou restrição de standby automática
     private static final Set<String> FORCE_STOP_WHITELIST = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "com.optiiphone.app",
             SHIZUKU_PKG,
@@ -45,7 +47,11 @@ public final class ShizukuBridge {
             "com.freesic.app",
             "com.sec.android.app.launcher",
             "com.samsung.android.incallui",
-            "com.samsung.android.messaging"
+            "com.samsung.android.messaging",
+            "com.android.systemui",
+            "com.google.android.gms",
+            "com.google.android.gsf",
+            "com.samsung.android.dialer"
     )));
 
     public static final class ShellResult {
@@ -58,7 +64,25 @@ public final class ShizukuBridge {
         }
     }
 
+    public static final class BatchResult {
+        public final boolean bound;
+        public final int totalCommands;
+        public final int succeededCommands;
+        public final String summary;
+
+        public BatchResult(boolean bound, int totalCommands, int succeededCommands, String summary) {
+            this.bound = bound;
+            this.totalCommands = totalCommands;
+            this.succeededCommands = succeededCommands;
+            this.summary = summary;
+        }
+    }
+
     private ShizukuBridge() {
+    }
+
+    public static boolean isProtectedFromForceStop(@NonNull String packageName) {
+        return FORCE_STOP_WHITELIST.contains(packageName);
     }
 
     public static boolean isShizukuInstalled(@NonNull Context context) {
@@ -175,9 +199,92 @@ public final class ShizukuBridge {
         }
     }
 
+    /**
+     * Executa um lote de comandos privilegiados reutilizando uma única conexão UserService.
+     */
+    @NonNull
+    public static BatchResult executeShellBatch(@NonNull Context context, @NonNull List<String[]> commands) {
+        if (!isReadyForPowerUser()) {
+            return new BatchResult(false, commands.size(), 0, "Shizuku não está ativo ou autorizado.");
+        }
+        if (commands.isEmpty()) {
+            return new BatchResult(true, 0, 0, "Nenhum comando pendente.");
+        }
+
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<IOptiiShellService> serviceRef = new AtomicReference<>();
+
+        Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
+                new ComponentName(context.getPackageName(), OptiiShellUserService.class.getName()))
+                .daemon(false)
+                .processNameSuffix("optii_shell_batch")
+                .debuggable(BuildConfig.DEBUG)
+                .version(BuildConfig.VERSION_CODE);
+
+        ServiceConnection conn = new ServiceConnection() {
+            @Override
+            public void onServiceConnected(ComponentName name, IBinder binder) {
+                if (binder != null && binder.pingBinder()) {
+                    serviceRef.set(IOptiiShellService.Stub.asInterface(binder));
+                }
+                latch.countDown();
+            }
+
+            @Override
+            public void onServiceDisconnected(ComponentName name) {
+                serviceRef.set(null);
+            }
+        };
+
+        int okCount = 0;
+        try {
+            Shizuku.bindUserService(args, conn);
+            boolean bound = latch.await(12L, TimeUnit.SECONDS);
+            IOptiiShellService svc = serviceRef.get();
+            if (!bound || svc == null) {
+                return new BatchResult(false, commands.size(), 0, "Tempo esgotado ao conectar ao Shizuku.");
+            }
+            for (String[] argv : commands) {
+                try {
+                    String raw = svc.runShellCommand(argv);
+                    if (raw != null && raw.startsWith("OK")) {
+                        okCount++;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            return new BatchResult(true, commands.size(), okCount,
+                    okCount + " de " + commands.size() + " comandos concluídos.");
+        } catch (Throwable t) {
+            return new BatchResult(false, commands.size(), okCount, "Erro Shizuku: " + t.getMessage());
+        } finally {
+            try {
+                Shizuku.unbindUserService(args, conn, true);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    @NonNull
+    public static ShellResult grantSelfWriteSecureSettings(@NonNull Context context) {
+        return executeShell(context, new String[]{
+                "pm", "grant", context.getPackageName(), "android.permission.WRITE_SECURE_SETTINGS"
+        }, 10L);
+    }
+
     @NonNull
     public static ShellResult trimGlobalCaches(@NonNull Context context) {
         return executeShell(context, new String[]{"pm", "trim-caches", "999G"}, 20L);
+    }
+
+    @NonNull
+    public static ShellResult killAllCachedProcesses(@NonNull Context context) {
+        return executeShell(context, new String[]{"am", "kill-all"}, 12L);
+    }
+
+    @NonNull
+    public static ShellResult runFlashStorageTrim(@NonNull Context context) {
+        return executeShell(context, new String[]{"sm", "fstrim"}, 20L);
     }
 
     @NonNull
@@ -189,27 +296,60 @@ public final class ShizukuBridge {
     }
 
     @NonNull
+    public static BatchResult compilePackagesArtProfile(@NonNull Context context, @NonNull List<String> packages) {
+        List<String[]> cmds = new ArrayList<>();
+        for (String pkg : packages) {
+            if (pkg != null && !pkg.trim().isEmpty()) {
+                cmds.add(new String[]{"cmd", "package", "compile", "-m", "speed-profile", pkg.trim()});
+            }
+        }
+        return executeShellBatch(context, cmds);
+    }
+
+    @NonNull
+    public static BatchResult optimizeStandbyBuckets(@NonNull Context context, @NonNull List<String> idlePackages) {
+        List<String[]> cmds = new ArrayList<>();
+        for (String pkg : idlePackages) {
+            if (pkg != null && !pkg.trim().isEmpty() && !isProtectedFromForceStop(pkg)) {
+                cmds.add(new String[]{"am", "set-standby-bucket", pkg.trim(), "rare"});
+            }
+        }
+        return executeShellBatch(context, cmds);
+    }
+
+    @NonNull
     public static ShellResult forceStopIdleUserApps(@NonNull Context context) {
         if (!isReadyForPowerUser()) {
             return new ShellResult(false, "Shizuku não está ativo ou autorizado.");
         }
         List<ApplicationInfo> apps = BackgroundAppManager.collectVisibleApps(context);
-        int stopped = 0;
+        List<String[]> cmds = new ArrayList<>();
         for (ApplicationInfo ai : apps) {
             boolean isSystem = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
             boolean isPersistent = (ai.flags & ApplicationInfo.FLAG_PERSISTENT) != 0;
             if (isSystem || isPersistent || FORCE_STOP_WHITELIST.contains(ai.packageName)) {
                 continue;
             }
-            ShellResult r = executeShell(context, new String[]{"am", "force-stop", ai.packageName}, 8L);
-            if (r.success) {
-                stopped++;
-            }
-            if (stopped >= 18) {
+            cmds.add(new String[]{"am", "force-stop", ai.packageName});
+            if (cmds.size() >= 40) {
                 break;
             }
         }
-        return new ShellResult(true, stopped + " apps de usuário encerrados com force-stop real.");
+        BatchResult batch = executeShellBatch(context, cmds);
+        if (!batch.bound) {
+            return new ShellResult(false, batch.summary);
+        }
+        return new ShellResult(true, batch.succeededCommands + " apps de usuário encerrados com force-stop real.");
+    }
+
+    public static long readAvailableRamBytes(@NonNull Context context) {
+        ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (am == null) {
+            return 0L;
+        }
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        return mi.availMem;
     }
 
     @NonNull

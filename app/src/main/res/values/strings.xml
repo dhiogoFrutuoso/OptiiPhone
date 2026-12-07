@@ -35,8 +35,10 @@
     <string name="metric_ram_label">RAM LIVRE</string>
     <string name="metric_storage_label">ESPAÇO LIVRE</string>
     <string name="metric_battery_label">ENERGIA</string>
-    <string name="btn_optimize_now">Otimizar aparelho agora (1 clique)</string>
-    <string name="btn_optimizing">Otimizando Samsung...</string>
+    <string name="btn_optimize_now">Otimização profunda (1 clique)</string>
+    <string name="btn_optimizing">Executando limpeza profunda...</string>
+    <string name="btn_grant_all_perms">Conceder todas</string>
+    <string name="btn_view_deep_report">Ver relatório completo da otimização</string>
 
     <!-- Chave 1-clique Painel -->
     <string name="card_dev_eyebrow">CHAVE SAMSUNG 1-CLIQUE</string>
@@ -147,7 +149,7 @@
 
     <!-- Aba Relatório -->
     <string name="perm_eyebrow">CENTRAL DE PERMISSÕES</string>
-    <string name="perm_title">Autorizações enxutas (zero bloqueio Play Protect)</string>
+    <string name="perm_title">Autorizações para limpeza profunda completa</string>
     <string name="btn_perm_active">Ativa</string>
     <string name="btn_perm_grant">Permitir</string>
     <string name="hw_title">Diagnóstico de hardware e energia Samsung</string>

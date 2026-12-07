@@ -150,9 +150,11 @@ public final class OptimizationHistoryStore {
         sb.append("- CPU Samsung One UI: ").append(dev.samsungEnhancedCpuOn ? "Ativo" : "Padrão").append("\n\n");
 
         sb.append("## 3. Permissões e Shizuku\n");
-        sb.append("- WRITE_SECURE_SETTINGS: ").append(perms.writeSecureSettings ? "Concedida" : "Pendente").append("\n");
+        sb.append("- Acesso a Todos os Arquivos: ").append(perms.allFilesAccess ? "Concedida" : "Pendente").append("\n");
         sb.append("- Dados de Uso: ").append(perms.usageStatsAccess ? "Concedida" : "Pendente").append("\n");
         sb.append("- Notificações: ").append(perms.notificationsGranted ? "Concedida" : "Pendente").append("\n");
+        sb.append("- Bateria sem restrições: ").append(perms.batteryOptimizationIgnored ? "Concedida" : "Pendente").append("\n");
+        sb.append("- WRITE_SECURE_SETTINGS: ").append(perms.writeSecureSettings ? "Concedida" : "Pendente").append("\n");
         sb.append("- Shizuku Power User: ").append(shizukuReady ? "Ativo e autorizado" : "Opcional / Inativo").append("\n\n");
 
         sb.append("## 4. Regras de Proteção Aplicadas\n");

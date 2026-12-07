@@ -18,7 +18,7 @@ import java.util.Set;
 @Keep
 public class OptiiShellUserService extends IOptiiShellService.Stub {
 
-    private static final Set<String> ALLOWED_BINARIES = new HashSet<>(Arrays.asList("pm", "cmd", "am"));
+    private static final Set<String> ALLOWED_BINARIES = new HashSet<>(Arrays.asList("pm", "cmd", "am", "sm"));
 
     @Keep
     public OptiiShellUserService() {

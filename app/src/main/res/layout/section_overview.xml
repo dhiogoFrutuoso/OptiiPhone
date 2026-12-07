@@ -239,6 +239,18 @@
                     android:textColor="@color/text_on_hero_muted"
                     android:textSize="11.5sp"
                     android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnViewDeepReport"
+                    style="@style/OptiiOutlineButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="38dp"
+                    android:text="@string/btn_view_deep_report"
+                    android:textColor="@color/text_on_hero"
+                    android:visibility="gone"
+                    app:strokeColor="@color/brand_accent" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -483,6 +495,15 @@
                         android:fontFamily="sans-serif-medium"
                         android:textColor="@color/brand_primary"
                         android:textSize="12.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOverviewGrantAll"
+                        style="@style/OptiiTonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:minHeight="38dp"
+                        android:text="@string/btn_grant_all_perms" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnOverviewPermissions"

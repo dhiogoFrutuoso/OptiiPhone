@@ -46,6 +46,8 @@ public final class SamsungDevController {
     public static final String SETTING_SAMSUNG_ENHANCED_CPU = "sem_enhanced_cpu_responsiveness";
     public static final String SETTING_PRIVATE_DNS_MODE = "private_dns_mode";
     public static final String SETTING_PRIVATE_DNS_SPECIFIER = "private_dns_specifier";
+    public static final String SETTING_ADAPTIVE_BATTERY = "adaptive_battery_management_enabled";
+    public static final String SETTING_APP_STANDBY = "app_standby_enabled";
 
     public static final String DNS_AUTO = "opportunistic";
     public static final String DNS_CLOUDFLARE = "one.one.one.one";
@@ -533,6 +535,37 @@ public final class SamsungDevController {
         int ok = countVerified(checks);
         return new ToggleResult(ok > 0, false,
                 "Modo Resfriamento aplicado (" + ok + "/" + checks.size() + " chaves verificadas).",
+                checks);
+    }
+
+    /**
+     * Aplica otimizações seguras de sistema na limpeza 1-clique sem nunca reativar
+     * Opções do Desenvolvedor ou Depuração (100% compatível com Modo Banco).
+     */
+    @NonNull
+    public static ToggleResult applySafeSystemOptimizations(@NonNull Context context, boolean thermalAlert) {
+        List<KeyVerification> checks = new ArrayList<>();
+        if (!hasWriteSecureSettings(context)) {
+            return new ToggleResult(false, true,
+                    "Conceda WRITE_SECURE_SETTINGS para aplicar ajustes de sistema em 1 clique.",
+                    checks);
+        }
+        ensureOriginalBackup(context);
+        ContentResolver cr = context.getContentResolver();
+
+        checks.add(writeAndVerifyString(cr, "Congelador de apps em cache", SETTING_CACHED_APPS_FREEZER, "enabled"));
+        checks.add(writeAndVerifyInt(cr, "Limitação de varredura Wi-Fi", SETTING_WIFI_SCAN_THROTTLE, 1));
+        checks.add(writeAndVerifyInt(cr, "Dados móveis sempre ativos (OFF)", SETTING_MOBILE_DATA_ALWAYS_ON, 0));
+        checks.add(writeAndVerifyInt(cr, "Bateria Adaptável Android", SETTING_ADAPTIVE_BATTERY, 1));
+        checks.add(writeAndVerifyInt(cr, "App Standby (Hibernação inteligente)", SETTING_APP_STANDBY, 1));
+        if (thermalAlert && SamsungDeviceInspector.isSamsungDevice()) {
+            checks.add(writeAndVerifyInt(cr, "Proteção térmica CPU Samsung", SETTING_SAMSUNG_ENHANCED_CPU, 0));
+        }
+
+        saveLastCompatSummary(context, checks);
+        int ok = countVerified(checks);
+        return new ToggleResult(ok > 0, false,
+                ok + "/" + checks.size() + " otimizações de sistema verificadas.",
                 checks);
     }
 

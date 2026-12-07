@@ -14,6 +14,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.optiiphone.app.R;
 import com.optiiphone.app.core.BloatwareCatalog;
+import com.optiiphone.app.core.DeepOptimizer;
+import com.optiiphone.app.core.PermissionAuditor;
 import com.optiiphone.app.core.SafeStorageCleaner;
 import com.optiiphone.app.core.SamsungDevController;
 import com.optiiphone.app.core.SamsungDeviceInspector;
@@ -141,5 +143,75 @@ public final class OptiiDialogs {
                 .setNeutralButton("Reativar Tudo (" + frozen.size() + ")", (d, w) -> callbacks.onUnfreezeAll())
                 .setNegativeButton("Fechar", null)
                 .show();
+    }
+
+    public static void showPermissionsWizardDialog(
+            @NonNull Context context,
+            @NonNull PermissionAuditor.Status status,
+            @NonNull Runnable onGrantNext,
+            @androidx.annotation.Nullable Runnable onRunAnyway) {
+        List<PermissionAuditor.PermissionItem> items = status.toItems();
+        List<PermissionAuditor.PermissionItem> missing = status.missingItems();
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format(Locale.getDefault(),
+                "Permissões ativas: %d de %d\n"
+                        + "Para limpeza profunda real (temporários, miniaturas, cache global, RAM, sistema, TRIM e ART), conceda as permissões abaixo:\n\n",
+                status.grantedCount(), status.totalCount()));
+
+        for (PermissionAuditor.PermissionItem item : items) {
+            sb.append(item.granted ? "[OK] " : "[PENDENTE] ")
+                    .append(item.title).append('\n')
+                    .append("   ").append(item.description).append("\n\n");
+        }
+
+        String nextTitle = missing.isEmpty() ? "Tudo pronto" : "Conceder: " + shortPermLabel(missing.get(0).type);
+
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(context)
+                .setTitle("Permissões para Limpeza Profunda")
+                .setMessage(sb.toString().trim())
+                .setNegativeButton("Fechar", null);
+
+        if (!missing.isEmpty()) {
+            builder.setPositiveButton(nextTitle, (d, w) -> onGrantNext.run());
+        }
+        if (onRunAnyway != null) {
+            builder.setNeutralButton("Otimizar agora", (d, w) -> onRunAnyway.run());
+        }
+        builder.show();
+    }
+
+    public static void showDeepOptimizationReportDialog(
+            @NonNull Context context,
+            @NonNull DeepOptimizer.OptimizationReport report,
+            @androidx.annotation.Nullable Runnable onGrantPending) {
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(context)
+                .setTitle("Relatório da Limpeza Profunda")
+                .setMessage(report.buildDetailedReport())
+                .setPositiveButton("Fechar", null);
+
+        if (onGrantPending != null && report.countByStatus(DeepOptimizer.MeasureStatus.NEEDS_PERMISSION) > 0) {
+            builder.setNeutralButton("Liberar permissões extras", (d, w) -> onGrantPending.run());
+        }
+        builder.show();
+    }
+
+    @NonNull
+    private static String shortPermLabel(@NonNull PermissionAuditor.PermissionType type) {
+        switch (type) {
+            case ALL_FILES_ACCESS:
+                return "Todos os Arquivos";
+            case USAGE_STATS:
+                return "Dados de Uso";
+            case NOTIFICATIONS:
+                return "Notificações";
+            case BATTERY_UNRESTRICTED:
+                return "Bateria Livre";
+            case WRITE_SECURE_SETTINGS:
+                return "Chave Autônoma";
+            case SHIZUKU_POWER_USER:
+            default:
+                return "Shizuku";
+        }
     }
 }

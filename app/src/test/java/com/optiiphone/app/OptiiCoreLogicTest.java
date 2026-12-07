@@ -7,9 +7,14 @@ import static org.junit.Assert.assertTrue;
 import com.optiiphone.app.core.BackgroundAppManager;
 import com.optiiphone.app.core.BankingAppCatalog;
 import com.optiiphone.app.core.BloatwareCatalog;
+import com.optiiphone.app.core.DeepOptimizer;
+import com.optiiphone.app.core.PermissionAuditor;
 import com.optiiphone.app.core.SafeStorageCleaner;
 import com.optiiphone.app.core.SamsungDevController;
 import com.optiiphone.app.core.SamsungDeviceInspector;
+import com.optiiphone.app.shizuku.ShizukuBridge;
+
+import java.util.Arrays;
 
 import org.junit.Test;
 
@@ -155,5 +160,64 @@ public class OptiiCoreLogicTest {
         assertEquals("512 B", SamsungDeviceInspector.formatBytes(512L));
         assertTrue(SamsungDeviceInspector.formatBytes(2L * 1024L * 1024L).contains("MB"));
         assertTrue(SamsungDeviceInspector.formatBytes(4L * 1024L * 1024L * 1024L).contains("GB"));
+    }
+
+    @Test
+    public void deepCleanerRecognizesExtendedTempAndAdFolders() {
+        assertTrue(SafeStorageCleaner.isCleanableTempFileName("chunk.exo"));
+        assertTrue(SafeStorageCleaner.isCleanableTempFileName("download.part"));
+        assertTrue(SafeStorageCleaner.isCleanableTempFileName("partial.crdownload"));
+        assertTrue(SafeStorageCleaner.isCleanableTempFileName("tombstone_01"));
+        assertTrue(SafeStorageCleaner.isCleanableTempFileName("anr_2026.trace"));
+        assertTrue(SafeStorageCleaner.isCleanableTempFileName("app.log.1"));
+        assertTrue(SafeStorageCleaner.isAdOrLogFolderName("UnityAdsCache"));
+        assertTrue(SafeStorageCleaner.isAdOrLogFolderName("crashdumps"));
+        assertFalse(SafeStorageCleaner.isAdOrLogFolderName("DCIM"));
+    }
+
+    @Test
+    public void permissionAuditorTracksAllSixPermissions() {
+        PermissionAuditor.Status partial = new PermissionAuditor.Status(true, true, false, false, false, false);
+        assertEquals(2, partial.grantedCount());
+        assertEquals(6, partial.totalCount());
+        assertFalse(partial.hasAllStandardPermissions());
+        assertEquals(4, partial.missingItems().size());
+
+        PermissionAuditor.Status full = new PermissionAuditor.Status(true, true, true, true, true, true);
+        assertEquals(6, full.grantedCount());
+        assertTrue(full.hasAllStandardPermissions());
+        assertTrue(full.hasEverythingGranted());
+        assertEquals(0, full.missingItems().size());
+    }
+
+    @Test
+    public void deepOptimizationReportCountsAndFormatsMeasures() {
+        DeepOptimizer.OptimizationReport report = new DeepOptimizer.OptimizationReport(
+                Arrays.asList(
+                        new DeepOptimizer.MeasureResult("Armazenamento", "Miniaturas", DeepOptimizer.MeasureStatus.APPLIED, "12 MB limpos"),
+                        new DeepOptimizer.MeasureResult("RAM", "Force-stop", DeepOptimizer.MeasureStatus.NEEDS_PERMISSION, "Requer Shizuku"),
+                        new DeepOptimizer.MeasureResult("Sistema", "Pastas vazias", DeepOptimizer.MeasureStatus.SKIPPED, "Nenhuma")
+                ),
+                12L * 1024L * 1024L,
+                256L * 1024L * 1024L,
+                14,
+                3,
+                5,
+                72,
+                91,
+                37.5f,
+                35.0f,
+                true,
+                1850L
+        );
+        assertEquals(1, report.countByStatus(DeepOptimizer.MeasureStatus.APPLIED));
+        assertEquals(1, report.countByStatus(DeepOptimizer.MeasureStatus.NEEDS_PERMISSION));
+        assertEquals(1, report.countByStatus(DeepOptimizer.MeasureStatus.SKIPPED));
+        assertTrue(report.buildCompactSummary().contains("1/3"));
+        assertTrue(report.buildDetailedReport().contains("[OK] Miniaturas"));
+        assertTrue(report.buildDetailedReport().contains("[PERM] Force-stop"));
+        assertTrue(ShizukuBridge.isProtectedFromForceStop("com.whatsapp"));
+        assertTrue(ShizukuBridge.isProtectedFromForceStop("com.optiiphone.app"));
+        assertFalse(ShizukuBridge.isProtectedFromForceStop("com.example.randomgame"));
     }
 }

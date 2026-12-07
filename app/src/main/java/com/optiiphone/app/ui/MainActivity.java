@@ -40,6 +40,7 @@ import com.optiiphone.app.BuildConfig;
 import com.optiiphone.app.R;
 import com.optiiphone.app.core.BackgroundAppManager;
 import com.optiiphone.app.core.BankingAppCatalog;
+import com.optiiphone.app.core.DeepOptimizer;
 import com.optiiphone.app.core.OptimizationHistoryStore;
 import com.optiiphone.app.core.PermissionAuditor;
 import com.optiiphone.app.core.SafeStorageCleaner;
@@ -93,6 +94,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvMetricBatterySub;
     private MaterialButton btnOneClickOptimize;
     private TextView tvOptimizeLog;
+    private MaterialButton btnViewDeepReport;
     private TextView tvOverviewDevTitle;
     private TextView tvOverviewDevDesc;
     private MaterialButton btnQuickToggleDev;
@@ -150,10 +152,13 @@ public class MainActivity extends AppCompatActivity {
 
     // Estado em memória
     private SafeStorageCleaner.ScanReport lastScanReport;
+    private DeepOptimizer.OptimizationReport lastDeepReport;
     private boolean bindingSwitches = false;
     private boolean optimizationRunning = false;
     private boolean shizukuTaskRunning = false;
     private boolean shizukuListenerRegistered = false;
+    private boolean awaitingPermissionReturn = false;
+    private boolean permissionWizardFromOptimize = false;
 
     private final Shizuku.OnRequestPermissionResultListener shizukuPermListener = (requestCode, grantResult) -> {
         if (requestCode == ShizukuBridge.REQUEST_CODE_SHIZUKU && isUiAlive()) {
@@ -168,6 +173,16 @@ public class MainActivity extends AppCompatActivity {
                 if (!isUiAlive()) return;
                 refreshAllStateAsync();
                 toast(granted ? "Notificações ativadas." : "Permissão de notificação negada.");
+                continuePermissionWizardIfActive();
+            });
+
+    private final ActivityResultLauncher<String[]> legacyStoragePermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                if (!isUiAlive()) return;
+                refreshAllStateAsync();
+                boolean granted = PermissionAuditor.hasAllFilesAccess(this);
+                toast(granted ? "Armazenamento autorizado para limpeza profunda." : "Permissão de armazenamento negada.");
+                continuePermissionWizardIfActive();
             });
 
     private final ActivityResultLauncher<Uri> safFolderPickerLauncher =
@@ -225,6 +240,10 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         refreshAllStateAsync();
         OptiiNotificationHelper.syncExternalSurfaces(this);
+        if (awaitingPermissionReturn) {
+            awaitingPermissionReturn = false;
+            mainHandler.postDelayed(this::continuePermissionWizardIfActive, 250L);
+        }
     }
 
     @Override
@@ -332,6 +351,7 @@ public class MainActivity extends AppCompatActivity {
         tvMetricBatterySub = findViewById(R.id.tvMetricBatterySub);
         btnOneClickOptimize = findViewById(R.id.btnOneClickOptimize);
         tvOptimizeLog = findViewById(R.id.tvOptimizeLog);
+        btnViewDeepReport = findViewById(R.id.btnViewDeepReport);
         tvOverviewDevTitle = findViewById(R.id.tvOverviewDevTitle);
         tvOverviewDevDesc = findViewById(R.id.tvOverviewDevDesc);
         btnQuickToggleDev = findViewById(R.id.btnQuickToggleDev);
@@ -427,9 +447,15 @@ public class MainActivity extends AppCompatActivity {
 
         // Painel
         btnOneClickOptimize.setOnClickListener(v -> runFullOneClickOptimization());
+        btnViewDeepReport.setOnClickListener(v -> {
+            if (lastDeepReport != null) {
+                OptiiDialogs.showDeepOptimizationReportDialog(this, lastDeepReport, () -> openPermissionsWizard(false));
+            }
+        });
         btnQuickCoolDown.setOnClickListener(v -> executeCoolingMode());
         btnQuickToggleDev.setOnClickListener(v -> toggleSamsungDevModeSmart());
         findViewById(R.id.btnQuickOpenDevTab).setOnClickListener(v -> bottomNav.setSelectedItemId(R.id.nav_dev));
+        findViewById(R.id.btnOverviewGrantAll).setOnClickListener(v -> openPermissionsWizard(false));
         findViewById(R.id.btnOverviewPermissions).setOnClickListener(v -> bottomNav.setSelectedItemId(R.id.nav_report));
         tvHeaderBankBadge.setOnClickListener(v -> toggleSamsungDevModeSmart());
 
@@ -483,6 +509,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnShizukuBloatware).setOnClickListener(v -> openBloatwareFreezerDialog());
 
         // Relatório + Updates Offline (Opção A)
+        findViewById(R.id.btnReportGrantAllPerms).setOnClickListener(v -> openPermissionsWizard(false));
         findViewById(R.id.btnShareReport).setOnClickListener(v -> exportTechnicalReportAsync(true));
         findViewById(R.id.btnCopyReport).setOnClickListener(v -> exportTechnicalReportAsync(false));
         findViewById(R.id.btnCheckUpdatesGithub).setOnClickListener(v -> openGithubReleasesPage());
@@ -925,65 +952,140 @@ public class MainActivity extends AppCompatActivity {
         if (optimizationRunning || executor.isShutdown()) {
             return;
         }
+        PermissionAuditor.Status perms = PermissionAuditor.audit(this);
+        if (!perms.hasAllStandardPermissions()) {
+            openPermissionsWizard(true);
+            return;
+        }
+        executeDeepOptimizationNow();
+    }
+
+    private void executeDeepOptimizationNow() {
+        if (optimizationRunning || executor.isShutdown()) {
+            return;
+        }
         optimizationRunning = true;
+        permissionWizardFromOptimize = false;
         btnOneClickOptimize.setEnabled(false);
         btnOneClickOptimize.setText(R.string.btn_optimizing);
+        btnViewDeepReport.setVisibility(View.GONE);
         tvOptimizeLog.setVisibility(View.VISIBLE);
-        tvOptimizeLog.setText("1/3 Varrendo temporários seguros e pastas SAF (protegendo .apk)...");
+        tvOptimizeLog.setText("1/7 Preparando limpeza profunda completa...");
 
         executor.execute(() -> {
             Context appCtx = getApplicationContext();
-            SafeStorageCleaner.ScanReport scan = SafeStorageCleaner.scan(appCtx);
-            SafeStorageCleaner.CleanResult clean = SafeStorageCleaner.clean(appCtx, scan);
+            DeepOptimizer.OptimizationReport report = DeepOptimizer.runFullOptimization(
+                    appCtx,
+                    (step, total, msg) -> mainHandler.post(() -> {
+                        if (isUiAlive()) {
+                            tvOptimizeLog.setText(msg);
+                        }
+                    }));
 
-            mainHandler.post(() -> {
-                if (isUiAlive()) {
-                    tvOptimizeLog.setText("2/3 Otimizando memória / caches...");
-                }
-            });
-
-            long ramFreed = 0L;
-            String extraNote = "";
-            if (ShizukuBridge.isReadyForPowerUser()) {
-                ShizukuBridge.ShellResult trimRes = ShizukuBridge.trimGlobalCaches(appCtx);
-                ShizukuBridge.ShellResult stopRes = ShizukuBridge.forceStopIdleUserApps(appCtx);
-                extraNote = " · Shizuku: " + (trimRes.success ? "cache global limpo" : "cache ok")
-                        + " / " + stopRes.message;
-            } else {
-                BackgroundAppManager.RamCleanResult ram = BackgroundAppManager.trimBackgroundRam(appCtx);
-                ramFreed = ram.getNetRamFreedBytes();
-                if (ram.restrictedByAndroid14Plus) {
-                    extraNote = " · Android 14+: ative Shizuku opcional para force-stop/cache global.";
-                }
-            }
-
-            SamsungDevController.DevState devAfter = SamsungDevController.readState(appCtx);
-            OptimizationHistoryStore.append(appCtx, new OptimizationHistoryStore.SessionEntry(
-                    System.currentTimeMillis(),
-                    "Otimização Completa 1-Clique",
-                    clean.bytesFreed,
-                    ramFreed,
-                    clean.filesDeleted + clean.emptyDirsDeleted,
-                    devAfter.isBankingSafe()
-            ));
-
-            final long finalRamFreed = ramFreed;
-            final String finalExtra = extraNote;
             mainHandler.post(() -> {
                 if (!isUiAlive()) return;
+                lastDeepReport = report;
                 optimizationRunning = false;
                 btnOneClickOptimize.setEnabled(true);
                 btnOneClickOptimize.setText(R.string.btn_optimize_now);
-                tvOptimizeLog.setText(String.format(Locale.getDefault(),
-                        "Concluído · Espaço limpo: %s (%d itens) · RAM: +%s · %d .apk preservados%s",
-                        SamsungDeviceInspector.formatBytes(clean.bytesFreed),
-                        clean.filesDeleted + clean.emptyDirsDeleted,
-                        SamsungDeviceInspector.formatBytes(finalRamFreed),
-                        clean.protectedApkPreserved,
-                        finalExtra));
+                tvOptimizeLog.setText(report.buildCompactSummary());
+                btnViewDeepReport.setVisibility(View.VISIBLE);
                 refreshAllStateAsync();
+                OptiiDialogs.showDeepOptimizationReportDialog(
+                        this,
+                        report,
+                        () -> openPermissionsWizard(false));
             });
         });
+    }
+
+    private void openPermissionsWizard(boolean fromOptimize) {
+        PermissionAuditor.Status status = PermissionAuditor.audit(this);
+        List<PermissionAuditor.PermissionItem> missing = status.missingItems();
+        if (missing.isEmpty()) {
+            toast("Todas as 6 permissões já estão ativas!");
+            if (fromOptimize) {
+                executeDeepOptimizationNow();
+            }
+            return;
+        }
+        permissionWizardFromOptimize = fromOptimize;
+        OptiiDialogs.showPermissionsWizardDialog(
+                this,
+                status,
+                () -> requestPermissionByType(missing.get(0).type, true),
+                fromOptimize ? this::executeDeepOptimizationNow : null
+        );
+    }
+
+    private void continuePermissionWizardIfActive() {
+        if (!isUiAlive()) {
+            return;
+        }
+        PermissionAuditor.Status status = PermissionAuditor.audit(this);
+        if (permissionWizardFromOptimize && status.hasAllStandardPermissions()) {
+            permissionWizardFromOptimize = false;
+            toast("Permissões essenciais concedidas! Iniciando limpeza profunda...");
+            executeDeepOptimizationNow();
+            return;
+        }
+        if (permissionWizardFromOptimize) {
+            openPermissionsWizard(true);
+        }
+    }
+
+    private void requestPermissionByType(@NonNull PermissionAuditor.PermissionType type, boolean trackReturn) {
+        switch (type) {
+            case ALL_FILES_ACCESS:
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    awaitingPermissionReturn = trackReturn;
+                    try {
+                        startActivity(PermissionAuditor.buildAllFilesAccessIntent(this));
+                    } catch (Throwable t) {
+                        safeStartActivity(PermissionAuditor.buildAllFilesAccessFallbackIntent());
+                    }
+                } else {
+                    legacyStoragePermissionLauncher.launch(new String[]{
+                            Manifest.permission.READ_EXTERNAL_STORAGE,
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    });
+                }
+                break;
+            case USAGE_STATS:
+                awaitingPermissionReturn = trackReturn;
+                toast("Ative o acesso a Dados de Uso para o OptiiPhone.");
+                safeStartActivity(PermissionAuditor.buildUsageStatsIntent());
+                break;
+            case NOTIFICATIONS:
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+                } else {
+                    toast("Notificações já liberadas nesta versão do Android.");
+                }
+                break;
+            case BATTERY_UNRESTRICTED:
+                awaitingPermissionReturn = trackReturn;
+                safeStartActivity(PermissionAuditor.buildIgnoreBatteryOptimizationsIntent(this));
+                break;
+            case WRITE_SECURE_SETTINGS:
+                if (ShizukuBridge.isReadyForPowerUser()) {
+                    executor.execute(() -> {
+                        ShizukuBridge.ShellResult r = ShizukuBridge.grantSelfWriteSecureSettings(getApplicationContext());
+                        mainHandler.post(() -> {
+                            if (!isUiAlive()) return;
+                            toast(r.success ? "WRITE_SECURE_SETTINGS concedida via Shizuku!" : r.message);
+                            refreshAllStateAsync();
+                        });
+                    });
+                } else {
+                    openAutonomousSetupSheet();
+                }
+                break;
+            case SHIZUKU_POWER_USER:
+                awaitingPermissionReturn = trackReturn;
+                connectShizuku();
+                break;
+        }
     }
 
     private void runStorageScanAsync(boolean openPreviewAfter) {
@@ -997,12 +1099,14 @@ public class MainActivity extends AppCompatActivity {
                 tvCleanScanTotal.setText(SamsungDeviceInspector.formatBytes(report.getTotalReclaimableBytes())
                         + " recuperáveis");
                 tvCleanScanBreakdown.setText(String.format(Locale.getDefault(),
-                        "Cache interno: %s · SAF (%d pastas): %s · Legado: %s · Pastas vazias: %d\n"
+                        "Caches: %s · Miniaturas: %s · SDK/Logs: %s · Temporários: %s · SAF (%d): %s · Pastas vazias: %d\n"
                                 + "Escudo: %d arquivos .apk detectados e 100%% preservados.",
                         SamsungDeviceInspector.formatBytes(report.appCacheBytes),
+                        SamsungDeviceInspector.formatBytes(report.thumbnailCacheBytes),
+                        SamsungDeviceInspector.formatBytes(report.adAndLogCacheBytes),
+                        SamsungDeviceInspector.formatBytes(report.tempFilesBytes),
                         report.safFoldersAuthorized,
                         SamsungDeviceInspector.formatBytes(report.safBytes),
-                        SamsungDeviceInspector.formatBytes(report.tempFilesBytes),
                         report.emptyDirsCount,
                         report.protectedApkSkippedCount));
                 if (openPreviewAfter) {
@@ -1209,28 +1313,14 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderPermissionsList(@NonNull PermissionAuditor.Status perms) {
         containerPermissionsList.removeAllViews();
-        addPermissionRow(
-                "Chave Autônoma (WRITE_SECURE_SETTINGS)",
-                "Liga/desliga Modo Desenvolvedor Samsung, animações e DNS em 1 clique.",
-                perms.writeSecureSettings,
-                this::openAutonomousSetupSheet
-        );
-        addPermissionRow(
-                "Acesso a Dados de Uso",
-                "Mede o cache real e consumo de cada aplicativo instalado.",
-                perms.usageStatsAccess,
-                () -> safeStartActivity(PermissionAuditor.buildUsageStatsIntent())
-        );
-        addPermissionRow(
-                "Notificações (Modo Banco & Retorno)",
-                "Mostra botão 1-toque na bandeja e lembrete ao sair de apps bancários.",
-                perms.notificationsGranted,
-                () -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
-                    }
-                }
-        );
+        for (PermissionAuditor.PermissionItem item : perms.toItems()) {
+            addPermissionRow(
+                    item.title,
+                    item.description,
+                    item.granted,
+                    () -> requestPermissionByType(item.type, false)
+            );
+        }
     }
 
     private void addPermissionRow(

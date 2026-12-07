@@ -3,6 +3,8 @@ package com.optiiphone.app.core;
 import android.app.ActivityManager;
 import android.app.usage.StorageStats;
 import android.app.usage.StorageStatsManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -17,13 +19,15 @@ import androidx.annotation.NonNull;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
- * Audita aplicativos instalados (usando ACTION_MAIN + CATEGORY_LAUNCHER + catálogo seguro de bloatware,
- * sem precisar de QUERY_ALL_PACKAGES) e executa gestão honesta de memória em Android 8–16.
+ * Audita aplicativos instalados (com QUERY_ALL_PACKAGES + launcher + catálogo de bloatware),
+ * analisa uso via UsageStatsManager e executa gestão honesta de memória em Android 8–16.
  */
 public final class BackgroundAppManager {
 
@@ -70,6 +74,20 @@ public final class BackgroundAppManager {
 
         public long getNetRamFreedBytes() {
             return Math.max(0L, ramAvailAfter - ramAvailBefore);
+        }
+    }
+
+    public static final class ThirdPartyCacheAudit {
+        public final boolean hasPermission;
+        public final long totalCacheBytes;
+        public final int appsScanned;
+        public final int heavyCacheAppsCount;
+
+        public ThirdPartyCacheAudit(boolean hasPermission, long totalCacheBytes, int appsScanned, int heavyCacheAppsCount) {
+            this.hasPermission = hasPermission;
+            this.totalCacheBytes = totalCacheBytes;
+            this.appsScanned = appsScanned;
+            this.heavyCacheAppsCount = heavyCacheAppsCount;
         }
     }
 
@@ -125,7 +143,157 @@ public final class BackgroundAppManager {
     }
 
     /**
-     * Lista aplicativos do launcher + candidatos do catálogo seguro de bloatware Samsung
+     * Soma o cache real de todos os aplicativos de terceiros usando StorageStatsManager.
+     */
+    @NonNull
+    public static ThirdPartyCacheAudit measureThirdPartyCacheAudit(@NonNull Context context) {
+        if (!PermissionAuditor.hasUsageStatsPermission(context)) {
+            return new ThirdPartyCacheAudit(false, 0L, 0, 0);
+        }
+        StorageStatsManager ssm = (StorageStatsManager) context.getSystemService(Context.STORAGE_STATS_SERVICE);
+        if (ssm == null) {
+            return new ThirdPartyCacheAudit(false, 0L, 0, 0);
+        }
+
+        List<ApplicationInfo> apps = collectVisibleApps(context);
+        String selfPkg = context.getPackageName();
+        long totalCache = 0L;
+        int scanned = 0;
+        int heavyCount = 0;
+        long heavyThreshold = 50L * 1024L * 1024L;
+
+        for (ApplicationInfo info : apps) {
+            if (selfPkg.equals(info.packageName)) {
+                continue;
+            }
+            boolean isSystem = (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            if (isSystem && !isKnownBloatwarePackage(info.packageName)) {
+                continue;
+            }
+            try {
+                StorageStats stats = ssm.queryStatsForPackage(
+                        StorageManager.UUID_DEFAULT, info.packageName, Process.myUserHandle());
+                long cache = Math.max(0L, stats.getCacheBytes());
+                totalCache += cache;
+                scanned++;
+                if (cache >= heavyThreshold) {
+                    heavyCount++;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return new ThirdPartyCacheAudit(true, totalCache, scanned, heavyCount);
+    }
+
+    /**
+     * Identifica apps de usuário não abertos nos últimos `daysUnused` dias (para Standby Bucket `rare`).
+     */
+    @NonNull
+    public static List<String> findRarelyUsedUserPackages(@NonNull Context context, int daysUnused, int maxItems) {
+        List<String> result = new ArrayList<>();
+        if (!PermissionAuditor.hasUsageStatsPermission(context)) {
+            return result;
+        }
+        UsageStatsManager usm = (UsageStatsManager) context.getSystemService(Context.USAGE_STATS_SERVICE);
+        if (usm == null) {
+            return result;
+        }
+
+        long now = System.currentTimeMillis();
+        long windowStart = now - TimeUnit.DAYS.toMillis(30);
+        long cutoff = now - TimeUnit.DAYS.toMillis(Math.max(1, daysUnused));
+
+        Map<String, Long> lastUsedByPkg = new HashMap<>();
+        try {
+            List<UsageStats> stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, windowStart, now);
+            if (stats != null) {
+                for (UsageStats u : stats) {
+                    if (u == null || u.getPackageName() == null) continue;
+                    Long prev = lastUsedByPkg.get(u.getPackageName());
+                    if (prev == null || u.getLastTimeUsed() > prev) {
+                        lastUsedByPkg.put(u.getPackageName(), u.getLastTimeUsed());
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            return result;
+        }
+
+        String selfPkg = context.getPackageName();
+        for (ApplicationInfo info : collectVisibleApps(context)) {
+            boolean isSystem = (info.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            boolean isPersistent = (info.flags & ApplicationInfo.FLAG_PERSISTENT) != 0;
+            if (isSystem || isPersistent || selfPkg.equals(info.packageName)) {
+                continue;
+            }
+            Long lastUsed = lastUsedByPkg.get(info.packageName);
+            if (lastUsed == null || lastUsed < cutoff) {
+                result.add(info.packageName);
+                if (result.size() >= maxItems) {
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Identifica os apps de usuário mais usados nos últimos 7 dias (para compilação ART rápida).
+     */
+    @NonNull
+    public static List<String> findTopRecentlyUsedPackages(@NonNull Context context, int maxItems) {
+        List<String> result = new ArrayList<>();
+        if (!PermissionAuditor.hasUsageStatsPermission(context)) {
+            return result;
+        }
+        UsageStatsManager usm = (UsageStatsManager) context.getSystemService(Context.USAGE_STATS_SERVICE);
+        if (usm == null) {
+            return result;
+        }
+
+        long now = System.currentTimeMillis();
+        long start = now - TimeUnit.DAYS.toMillis(7);
+        Map<String, Long> fgTimeByPkg = new HashMap<>();
+        try {
+            List<UsageStats> stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now);
+            if (stats != null) {
+                for (UsageStats u : stats) {
+                    if (u == null || u.getPackageName() == null) continue;
+                    long prev = fgTimeByPkg.containsKey(u.getPackageName()) ? fgTimeByPkg.get(u.getPackageName()) : 0L;
+                    fgTimeByPkg.put(u.getPackageName(), prev + u.getTotalTimeInForeground());
+                }
+            }
+        } catch (Throwable ignored) {
+            return result;
+        }
+
+        String selfPkg = context.getPackageName();
+        PackageManager pm = context.getPackageManager();
+        List<Map.Entry<String, Long>> sorted = new ArrayList<>(fgTimeByPkg.entrySet());
+        Collections.sort(sorted, (a, b) -> Long.compare(b.getValue(), a.getValue()));
+
+        for (Map.Entry<String, Long> entry : sorted) {
+            String pkg = entry.getKey();
+            if (selfPkg.equals(pkg) || entry.getValue() <= 0L) {
+                continue;
+            }
+            try {
+                ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                boolean isSystem = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                if (!isSystem) {
+                    result.add(pkg);
+                    if (result.size() >= maxItems) {
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Lista aplicativos instalados + candidatos do catálogo seguro de bloatware Samsung
      * com leitura de cache via StorageStatsManager quando PACKAGE_USAGE_STATS está concedido.
      */
     @NonNull
@@ -187,12 +355,22 @@ public final class BackgroundAppManager {
     }
 
     /**
-     * Coleta apps visíveis via intent LAUNCHER + pacotes explícitos do catálogo sem usar GET_META_DATA.
+     * Coleta apps instalados (via QUERY_ALL_PACKAGES) + LAUNCHER + catálogo de bloatware.
      */
     @NonNull
     public static List<ApplicationInfo> collectVisibleApps(@NonNull Context context) {
         PackageManager pm = context.getPackageManager();
         Map<String, ApplicationInfo> byPkg = new LinkedHashMap<>();
+
+        try {
+            List<ApplicationInfo> installed = pm.getInstalledApplications(0);
+            for (ApplicationInfo ai : installed) {
+                if (ai != null && ai.packageName != null) {
+                    byPkg.put(ai.packageName, ai);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
 
         Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
         launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
